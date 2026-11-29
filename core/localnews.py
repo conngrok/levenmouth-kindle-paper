@@ -57,6 +57,11 @@ SPORT_WORDS = [
     "full-time", "half-time", "play-off", "playoff", "fixture", "fixtures",
     "ice hockey", "basketball", "tennis", "snooker", "darts", "World Cup",
     "kick-off", "kickoff", "hat-trick", "equaliser",
+    "Arsenal", "Manchester City", "Man City", "Manchester United", "Man Utd",
+    "Liverpool FC", "Chelsea", "Tottenham", "Celtic match", "Rangers", "Hearts fan",
+    "Hibs", "Hibernian", "Match of the Day", "BBC Sport", "head coach", "title race",
+    "Springboks", "Six Nations", "Nations Championship", "Formula 1", "Grand Prix",
+    "WWE", "wrestler", "boxer", "boxing", "Olympic", "Olympics", "athletes",
 ]
 
 # Soft features, even when they mention Fife or a local place.
@@ -65,6 +70,10 @@ SOFT_WORDS = [
     "Guinness", "youth parliament", "Rotary", "Masterchef",
     "graduation", "mural", "your pictures", "debut album", "Christmas tree",
     "ivy", "autumn arrives", "name change", "Adoption Week", "conference",
+    # celebrity / lifestyle (UK and world feeds)
+    "Strictly", "I'm a Celebrity", "Love Island", "X Factor", "Bake Off",
+    "Harry Styles", "documentary", "concert", "pop star", "film star",
+    "Black Friday", "Christmas food", "car review", "podcast", "Scotcast",
 ]
 
 # Things that would actually affect someone living in Methil / Leven.
@@ -159,17 +168,117 @@ def _metoffice_excludes_fife(blob: str) -> bool:
     return not FIFE_RE.search(m.group(1))
 
 
+# Something happening at a school: threats, bomb threats, lockdowns, evacuations.
+# Historic abuse cases and court reports are not on this list.
+SCHOOL_INCIDENT_RE = re.compile(
+    r"(?<![A-Za-z])(?:bomb|bomb threats?|threats?|threatening|hoax|lockdown|locked down|"
+    r"evacuat\w*|suspicious (?:package|item|device)|weapon|knife|armed police|"
+    r"emergency services|fire at|blaze|closed after|shut after|police (?:called|incident))(?![A-Za-z])",
+    re.I,
+)
+SCOTLAND_RE = re.compile(r"(?<![A-Za-z])(?:Scotland|Scottish|across the UK|UK-wide|nationwide)(?![A-Za-z])", re.I)
+
+
+def is_school_incident(*parts: str) -> bool:
+    blob = _blob(*parts)
+    return bool(SCHOOL_RE.search(blob) and SCHOOL_INCIDENT_RE.search(blob))
+
+
+# ---- UK and world stories (BBC UK / World feeds, and BBC Scotland items with no Fife link)
+# Kept only if they change daily life in Fife, or are big enough that someone who
+# never watches the news would still want to know.
+# UK-only bodies and schemes: these are about the UK by definition.
+UK_AFFECTS_RE = re.compile(
+    r"(?<![A-Za-z])(?:energy price cap|Ofgem|HMRC|DWP|universal credit|state pension|"
+    r"winter fuel payment|child benefit|council tax|national insurance|Bank of England|"
+    r"Royal Mail|TV licence|Scotland's NHS|NHS Scotland|NHS in Scotland|ScotRail|"
+    r"Met Office|Scottish Water|Scottish Power|SSEN|Police Scotland warn\w*)(?![A-Za-z])",
+    re.I,
+)
+# Everyday-life subjects that only count when the story says UK / Scotland.
+GENERIC_AFFECTS_RE = re.compile(
+    r"(?<![A-Za-z])(?:energy bills?|gas and electricity|electricity prices|gas prices|"
+    r"fuel prices|petrol prices|diesel prices|fuel duty|income tax|VAT|minimum wage|"
+    r"living wage|benefit (?:payments|claimants|cap)|cost of living|interest rates?|"
+    r"mortgage rates?|inflation|stamp prices?|prescriptions?|GP appointments|"
+    r"rail strike|train strike|bus fares|power cuts?|water shortage|scam warning|"
+    r"comes? into force|new law|law change|ban (?:comes|starts)|bank holiday|"
+    r"weather warning|snow and ice warning)(?![A-Za-z])",
+    re.I,
+)
+UK_CONTEXT_RE = re.compile(
+    r"(?<![A-Za-z])(?:UK|Britain|British|Scotland|Scottish|nationwide|households|"
+    r"Chancellor|Holyrood|Westminster|Treasury|Budget)(?![A-Za-z])"
+)
+# Stories about England/Wales/NI only, or another country's system, do not affect Fife.
+NOT_HERE_RE = re.compile(
+    r"(?<![A-Za-z])(?:in England|England's|English|in Wales|Welsh|Northern Ireland|Irish|"
+    r"Ireland|NHS England|Ofsted|US |American|Australian?|Canada|Canadian|France|French|"
+    r"Spain|Spanish|Germany|German|Greek|Greece|Israel|Gaza|India|China)(?![A-Za-z])"
+)
+MAJOR_RE = re.compile(
+    r"(?<![A-Za-z])(?:"
+    r"(?:hundreds|thousands|\d{3,}|\d{1,3},\d{3}) (?:of people )?(?:people )?(?:are |have been |were |feared )?"
+    r"(?:killed|dead|die|died)|death toll|"
+    r"magnitude [7-9]|tsunami|volcan\w* erupt\w*|erupts|"
+    r"declares? war|war (?:breaks out|begins|ends)|invades|invasion of|nuclear (?:attack|strike|test|weapon used)|"
+    r"ceasefire (?:agreed|deal|signed|begins)|peace deal (?:agreed|signed)|"
+    r"pandemic|state of emergency in the UK|national emergency|"
+    r"(?:King|Queen|Pope|Prince of Wales)\b.{0,30}(?:dies|has died|abdicat\w*|cancer|is elected)|"
+    r"new Pope|coup|assassinat\w*|"
+    r"historic first|first (?:humans?|people|crew) (?:on|to land on|to reach) (?:the Moon|Mars)|"
+    r"lands on the Moon|moon landing)(?![A-Za-z])",
+    re.I,
+)
+WORLD_SOURCES = {"BBC UK", "BBC World", "BBC News"}
+# Only taken from national feeds when the title says so: "Watch:" clips, live pages, etc.
+SKIP_TITLE_RE = re.compile(r"^(?:Watch|Video|Listen|Live|In pictures|Quiz|Download now)\b", re.I)
+
+
+def classify_world(title: str = "", summary: str = "") -> str:
+    """'world' if a UK/world story would affect someone in Fife or is genuinely major, else 'drop'."""
+    body = (title, summary)
+    blob = _blob(*body)
+    if SKIP_TITLE_RE.search(title or "") or is_sports(*body) or is_soft(*body):
+        return "drop"
+    if MAJOR_RE.search(blob):
+        return "world"
+    if UK_AFFECTS_RE.search(blob) or (GENERIC_AFFECTS_RE.search(blob) and UK_CONTEXT_RE.search(blob)):
+        # England-only or another country's bills/taxes don't change anything in Fife,
+        # unless the story also says Scotland or the whole UK.
+        if NOT_HERE_RE.search(blob) and not SCOTLAND_RE.search(blob):
+            return "drop"
+        return "world"
+    return "drop"
+
+
 def classify(title: str = "", summary: str = "", source: str = "") -> str:
-    """Return 'local', 'fife', or 'drop'.
+    """Return 'local', 'fife', 'world', or 'drop'.
 
     local = Methil/Leven/Levenmouth area
     fife  = a Fife story that would affect someone in Levenmouth: schools and
             nurseries, NHS, A92/A915/A955, Fife trains, weather, council services
+    world = UK/world story that would affect Fife or is genuinely major
     drop  = sport, soft features, other towns' own news, or no Fife link
     """
     body = (title, summary)
     blob = _blob(*body)
-    if is_sports(*body) or is_soft(*body):
+    if is_sports(*body):
+        return "drop"
+    # A threat, lockdown or evacuation at a school is never dropped as "soft" or
+    # as "another town's news" if it is in Levenmouth, Fife-wide or Scotland-wide.
+    if is_school_incident(*body):
+        if is_local(*body):
+            return "local"
+        if FIFE_RE.search(blob) or SCOTLAND_RE.search(blob) or is_fife_wide(*body) \
+                or source in ("Fife Council", "Fife Today"):
+            return "fife"
+    if source in WORLD_SOURCES:
+        if FIFE_RE.search(blob) or is_local(*body):
+            pass  # a national story naming Fife goes through the Fife rules below
+        else:
+            return classify_world(title, summary)
+    if is_soft(*body):
         return "drop"
     if _metoffice_excludes_fife(blob):
         return "drop"
@@ -202,7 +311,19 @@ def classify(title: str = "", summary: str = "", source: str = "") -> str:
         return "drop"
     if is_school(*body) and FIFE_RE.search(blob) and not other_town:
         return "fife"
+    # BBC Scotland items with no Fife link: same tight UK/world rule.
+    if source == "BBC Scotland" and not other_town and not is_other_place(*body):
+        return classify_world(title, summary)
     return "drop"
+
+
+def partition3(items: list[dict]) -> tuple[list[dict], list[dict], list[dict]]:
+    local, fife, world = [], [], []
+    for it in items:
+        scope = classify(it.get("title", ""), it.get("summary", ""), it.get("source", ""))
+        it = {**it, "scope": scope}
+        {"local": local, "fife": fife, "world": world}.get(scope, []).append(it)
+    return local, fife, world
 
 
 def partition(items: list[dict]) -> tuple[list[dict], list[dict]]:

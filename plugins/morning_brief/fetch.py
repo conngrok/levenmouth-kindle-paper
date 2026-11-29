@@ -15,9 +15,14 @@ import re
 
 import feedparser
 
+import calendar
+import time as _time
+
 from core import fmt, llm
+from core.clothing import what_to_wear
+from core.holidays import countdown
 from core.feed import write_feed
-from core.localnews import partition
+from core.localnews import is_local, is_school_incident, partition3
 
 SYSTEM = (
     "You write a crisp morning brief for one reader, read on a small e-ink screen. "
@@ -29,6 +34,11 @@ SYSTEM = (
 FT_NEWS_URL = "https://www.fifetoday.co.uk/news"
 FT_SKIP_PATH = ("/sport/", "/football/", "/rugby/", "/lifestyle/", "/recommended/",
                 "/read-this/", "/must-read/", "/in-pictures/")
+# A normal browser User-Agent for public news pages and feeds.
+BROWSER = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
+                         "Chrome/131.0 Safari/537.36"}
+# Fife Today article ids go up by roughly 2,000 a day.
+FT_IDS_PER_DAY = 2000
 METOFFICE_FIFE = "https://www.metoffice.gov.uk/public/data/PWSCache/WarningsRSS/Region/ta"
 
 
@@ -37,7 +47,7 @@ def collect_fifetoday_news(ctx):
     /news page has the actual Fife stories (title and link only)."""
     items, seen = [], set()
     try:
-        html = ctx.get_bytes(FT_NEWS_URL, timeout=20).decode("utf-8", "replace")
+        html = ctx.get_bytes(FT_NEWS_URL, timeout=20, headers=BROWSER).decode("utf-8", "replace")
     except Exception as e:
         ctx.log(f"Fife Today news page failed: {e}")
         return items
@@ -56,16 +66,21 @@ def collect_fifetoday_news(ctx):
         if title in seen:
             continue
         seen.add(title)
-        items.append({"source": "Fife Today", "title": title, "link": href, "summary": ""})
+        items.append({"source": "Fife Today", "title": title, "link": href, "summary": "",
+                      "_ft_id": int(re.search(r"-(\d+)$", href).group(1))})
         if len(items) >= 18:
             break
+    # The page has no dates; estimate each story's age from its article id.
+    newest = max((it["_ft_id"] for it in items), default=0)
+    for it in items:
+        it["age_h"] = round((newest - it.pop("_ft_id")) / FT_IDS_PER_DAY * 24, 1)
     ctx.log(f"Fife Today news page: {len(items)} stories")
     return items
 
 
 def collect_metoffice(ctx):
     try:
-        parsed = feedparser.parse(ctx.get_bytes(METOFFICE_FIFE, timeout=20))
+        parsed = feedparser.parse(ctx.get_bytes(METOFFICE_FIFE, timeout=20, headers=BROWSER))
     except Exception as e:
         ctx.log(f"Met Office warnings failed: {e}")
         return []
@@ -80,21 +95,104 @@ def collect_metoffice(ctx):
             "title": title,
             "link": entry.get("link", ""),
             "summary": summary,
+            "age_h": _age_h(ctx, entry),
         })
     return items
 
+
+def _age_h(ctx, entry):
+    t = entry.get("published_parsed") or entry.get("updated_parsed")
+    if not t:
+        return None
+    return round((ctx.now.timestamp() - calendar.timegm(t)) / 3600, 1)
+
+
+WEATHER_WORDS = ("weather warning", "flood", "storm", "heavy rain", "yellow warning",
+                 "amber warning", "red warning", "travel warning", "snow", "ice warning")
+# Older than this and a story is dropped: warnings go stale fast, UK/world news is daily.
+MAX_AGE_H = {"weather": 48, "world": 48, "school_incident": 24 * 21, "other": 24 * 10}
+
+
+def _kind(it):
+    blob = f"{it.get('title','')} {it.get('summary','')}".lower()
+    if is_school_incident(it.get("title", ""), it.get("summary", "")):
+        return "school_incident"
+    if any(k in blob for k in WEATHER_WORDS):
+        return "weather"
+    return "world" if it.get("scope") == "world" else "other"
+
+
+def _fresh(it):
+    age = it.get("age_h")
+    return age is None or age <= MAX_AGE_H[_kind(it)]
+
+
+def _has(blob, words):
+    return bool(re.search(r"(?<![a-z])(?:" + "|".join(re.escape(w) for w in words) + r")(?![a-z])", blob))
+
+
+def rank(it):
+    """Lower is shown first. Only about 4 stories and 2 notes fit on the Kindle."""
+    blob = f"{it.get('title','')} {it.get('summary','')}".lower()
+    scope = it.get("scope")
+    age = it.get("age_h") or 0
+    if is_school_incident(it.get("title", ""), it.get("summary", "")):
+        # threats, bomb threats, lockdowns at local / Fife / Scottish schools
+        return 0 if age <= 24 * 7 else 1
+    if _has(blob, ("a92", "a915", "a955")):
+        return 0
+    if _has(blob, WEATHER_WORDS):
+        return 0 if age <= 36 else 2
+    if scope == "local":
+        return 1
+    if _has(blob, ("school", "schools", "nursery", "nurseries")):
+        return 1
+    if scope != "world" and _has(blob, ("nhs", "a&e", "gp", "gps", "health", "grit", "gritting",
+                                        "winter", "scotrail", "train", "trains", "timetable",
+                                        "bus", "buses", "bins")):
+        return 2
+    if scope == "world":
+        return 3          # energy bills, benefits, NHS Scotland, or a genuinely big world story
+    return 4
+
+
+def _carry_over(ctx, source):
+    """A feed that failed this run (Fife Council often 403s): reuse what the last
+    published brief showed from it, aged by the time since, so it isn't lost."""
+    prev = None if ctx.demo else ctx.previous_json("data/morning_brief.json")
+    if not prev:
+        return []
+    since_h = (ctx.now.timestamp() - float(prev.get("generated_epoch") or ctx.now.timestamp())) / 3600
+    out = []
+    for it in (prev.get("stories") or []) + (prev.get("fife_notes") or []):
+        if it.get("source") != source:
+            continue
+        age = it.get("age_h")
+        out.append({"source": source, "title": it.get("title", ""), "link": it.get("link", ""),
+                    "summary": it.get("summary", ""),
+                    "age_h": None if age is None else round(age + since_h, 1)})
+    if out:
+        ctx.log(f"feed {source}: kept {len(out)} stories from the last published brief")
+    return out
 
 
 def collect_headlines(ctx):
     per_feed = int(ctx.cfg.get("max_headlines_per_feed", 12))
     items = []
     for feed in ctx.cfg.get("feeds", []):
-        try:
-            raw = ctx.fixture(f"feed_{feed['name'].lower().replace(' ', '_')}.xml") if ctx.demo \
-                else ctx.get_bytes(feed["url"], timeout=20)
-            parsed = feedparser.parse(raw)
-        except Exception as e:
-            ctx.log(f"feed {feed['name']} failed: {e}")
+        parsed = None
+        for attempt in range(1 if ctx.demo else 3):
+            try:
+                raw = ctx.fixture(f"feed_{feed['name'].lower().replace(' ', '_')}.xml") if ctx.demo \
+                    else ctx.get_bytes(feed["url"], timeout=20, headers=BROWSER)
+                parsed = feedparser.parse(raw)
+                break
+            except Exception as e:
+                ctx.log(f"feed {feed['name']} failed (attempt {attempt + 1}): {e}")
+                if not ctx.demo:
+                    _time.sleep(3)
+        if parsed is None:
+            items.extend(_carry_over(ctx, feed["name"]))
             continue
         for entry in parsed.entries[:per_feed]:
             title = fmt.strip_html(entry.get("title", ""))
@@ -105,6 +203,7 @@ def collect_headlines(ctx):
                 "title": title,
                 "link": entry.get("link", ""),
                 "summary": fmt.strip_html(entry.get("summary", ""), 280),
+                "age_h": None if ctx.demo else _age_h(ctx, entry),
             })
     if not ctx.demo:
         items.extend(collect_fifetoday_news(ctx))
@@ -118,30 +217,16 @@ def collect_headlines(ctx):
         for src in list(by_source):
             if by_source[src]:
                 mixed.append(by_source[src].pop(0))
-    local, fife = partition(mixed)
-
-    def _rank(it):
-        blob = f"{it.get('title','')} {it.get('summary','')}".lower()
-        src = it.get("source", "")
-        if any(k in blob for k in ("school", "nursery", "nurseries", "a92", "a915", "a955")):
-            return 0
-        if src in ("BBC Scotland", "BBC Edinburgh East & Fife", "Met Office") and any(
-            k in blob for k in ("weather warning", "flood", "storm", "heavy rain",
-                                "yellow warning", "amber warning", "red warning", "travel warning")
-        ):
-            return 0
-        if any(k in blob for k in ("weather warning", "flood", "storm", "heavy rain",
-                                  "yellow warning", "amber warning", "red warning")):
-            return 1
-        if any(k in blob for k in ("nhs", "a&e", "gp", "health", "grit", "winter",
-                                  "scotrail", "train", "timetable", "bus")):
-            return 2
-        return 3
-
-    fife = sorted(fife, key=_rank)
+    local, fife, world = partition3(mixed)
+    pool = [it for it in local + fife + world if _fresh(it)]
+    dropped = len(local) + len(fife) + len(world) - len(pool)
+    if dropped:
+        ctx.log(f"morning_brief: dropped {dropped} stale stories")
+    # Stable sort: same rank keeps the newest first (unknown age last within its rank).
+    pool.sort(key=lambda it: (rank(it), it.get("age_h") if it.get("age_h") is not None else 1e6))
     # Local stories first; a few Fife-wide items may appear as a short note.
     selected, seen = [], set()
-    for it in local + fife:
+    for it in pool:
         key = it["title"].casefold()
         if key in seen:
             continue
@@ -196,25 +281,27 @@ def _validate(ai, headlines, want):
     }
 
 
+SHOWN_STORIES = 4   # what fits on the 600x800 page with the weather strip and countdown
+
+
 def _fallback(headlines, weather, want):
     w = ""
     if weather:
         w = (f"{weather['now']['label']}, {weather['today']['low']}–{weather['today']['high']}°C, "
-             f"rain {weather['today']['rain']}%. AQI {weather['aqi']['value']} ({weather['aqi']['label']}).")
-    local = [h for h in headlines if h.get("scope") == "local"]
-    fife = [h for h in headlines if h.get("scope") == "fife"]
-    main = (local or fife)[:want]
-    used = {h["id"] for h in main}
-    notes = [h for h in fife if h["id"] not in used][:2]
-    if local:
+             f"rain {weather['today']['rain']}%. {what_to_wear(weather)}.")
+    # headlines are already in rank order (school incidents, A92, weather first).
+    main = headlines[:SHOWN_STORIES]
+    notes = headlines[SHOWN_STORIES:SHOWN_STORIES + 2]
+    if any(h.get("scope") == "local" for h in main):
         headline = "Today around Levenmouth"
-    elif fife:
+    elif any(h.get("scope") == "fife" for h in main):
         headline = "Today in Fife"
     else:
         headline = "Today's local paper"
     return {
         "headline": headline,
-        "summary": [h["title"] for h in main[:3]],
+        # No bullet list: without AI it only repeated the top stories.
+        "summary": [],
         "stories": [{**h, "why": h["summary"][:200]} for h in main],
         "fife_notes": notes,
         "weather_note": w,
@@ -254,9 +341,12 @@ def fetch(ctx):
 
     headlines = collect_headlines(ctx)
     weather, markets = ctx.usable("weather_aqi"), None
+    if weather:
+        weather = {**weather, "wear": weather.get("wear") or what_to_wear(weather)}
     want = int(ctx.cfg.get("ai", {}).get("stories", 5))
     if not headlines:
         return {"available": bool(weather), "date": ctx.today, "ai": False, "model": None,
+                "countdown": countdown(ctx.now.date()), "wear": what_to_wear(weather),
                 **_fallback([], weather, want)}
 
     if ctx.demo:
@@ -284,6 +374,9 @@ def fetch(ctx):
         "ai": used_ai,
         "model": model if used_ai else None,
         "markets": [],
+        "countdown": countdown(ctx.now.date()),
+        "date_short": ctx.now.strftime("%a %-d %b"),
+        "wear": what_to_wear(weather),
         **brief,
     }
 

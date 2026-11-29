@@ -80,8 +80,8 @@ class Context:
                 self.log(f"GET {url} failed (attempt {attempt + 1}): {e}")
         raise RuntimeError(f"GET {url} failed: {last}")
 
-    def get_bytes(self, url: str, timeout: float = 20) -> bytes:
-        r = self.session.get(url, timeout=timeout)
+    def get_bytes(self, url: str, timeout: float = 20, headers: dict | None = None) -> bytes:
+        r = self.session.get(url, timeout=timeout, headers=headers)
         r.raise_for_status()
         return r.content
 

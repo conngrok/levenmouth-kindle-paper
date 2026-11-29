@@ -14,7 +14,9 @@ location:
   longitude: -3.000
 
 # Public RSS only. Headlines are filtered to Levenmouth and Fife-wide items
-# that could affect the area. The national BBC UK feed is not included.
+# that could affect the area. BBC UK and World stories are kept only if they
+# would change daily life in Fife (bills, benefits, NHS Scotland, travel, new
+# laws) or are genuinely major (core/localnews.py classify_world).
 feeds:
   - name: "BBC Edinburgh East & Fife"
     url: "https://feeds.bbci.co.uk/news/scotland/edinburgh_east_and_fife/rss.xml"
@@ -24,6 +26,10 @@ feeds:
     url: "https://www.fife.gov.uk/news/rss/rss-news"
   - name: "BBC Scotland"
     url: "https://feeds.bbci.co.uk/news/scotland/rss.xml"
+  - name: "BBC UK"
+    url: "https://feeds.bbci.co.uk/news/rss.xml"
+  - name: "BBC World"
+    url: "https://feeds.bbci.co.uk/news/world/rss.xml"
 
 max_headlines_per_feed: 20
 

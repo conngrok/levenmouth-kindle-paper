@@ -5,6 +5,7 @@ Now, the next 24 hours at 3-hour steps (temperature, rain chance), the next days
 from datetime import date, datetime, timedelta
 
 from core import fmt
+from core.clothing import what_to_wear
 
 FORECAST = "https://api.open-meteo.com/v1/forecast"
 OUTLOOK_STEP = 3      # hours between points in the outlook
@@ -48,7 +49,7 @@ def fetch(ctx):
         })
     aq_cur = (aq or {}).get("current", {})
     band = fmt.aqi_band(aq_cur.get("us_aqi"))
-    return {
+    out = {
         "available": True,
         "location": loc["name"],
         "now": {
@@ -69,6 +70,8 @@ def fetch(ctx):
                 "pm25": round(aq_cur["pm2_5"]) if aq_cur.get("pm2_5") is not None else None,
                 "pm10": round(aq_cur["pm10"]) if aq_cur.get("pm10") is not None else None},
     }
+    out["wear"] = what_to_wear(out)
+    return out
 
 
 def _hour_label(t: datetime, clock: str) -> str:
