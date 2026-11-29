@@ -1,10 +1,9 @@
-<div class="layout" style="gap:13px">
+<div class="layout" style="gap:11px">
   <div class="flex between center-y">
     <span class="label">{% if countdown %}{{ date_short | default: meta.date_long }}{% else %}{{ meta.date_long }}{% endif %}</span>
     {% if countdown %}<span class="label label--inverted">{{ countdown }}</span>{% endif %}
   </div>
 
-  <span class="title title--large clamp-3">{{ headline }}</span>
 
   {% if summary.size > 0 %}
   <ul class="bullets" style="gap:6px">
@@ -21,8 +20,9 @@
     <div class="item" data-fit-item>
       <div class="meta"></div>
       <div class="content">
-        <span class="title title--small clamp-2" style="font-size:19px">{{ s.title }}</span>
-        <span class="description clamp-1" style="font-size:15px">{{ s.source }}</span>
+        <span class="title title--small clamp-2" style="font-size:18px;line-height:1.2">{{ s.title }}</span>
+        {% if s.detail != blank %}<span class="description clamp-5" style="font-size:14px;line-height:1.28;color:#000;margin-top:2px"><b style="font-weight:600">{{ s.source }}{% if s.when != blank %}, {{ s.when }}{% endif %}:</b> {{ s.detail }}</span>
+        {% else %}<span class="description clamp-1" style="font-size:14px">{{ s.source }}</span>{% endif %}
       </div>
     </div>
     {% endfor %}

@@ -19,6 +19,7 @@ import calendar
 import time as _time
 
 from core import fmt, llm
+from core.article import extract, summarise
 from core.clothing import what_to_wear
 from core.holidays import countdown
 from core.feed import write_feed
@@ -36,7 +37,9 @@ FT_SKIP_PATH = ("/sport/", "/football/", "/rugby/", "/lifestyle/", "/recommended
                 "/read-this/", "/must-read/", "/in-pictures/")
 # A normal browser User-Agent for public news pages and feeds.
 BROWSER = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
-                         "Chrome/131.0 Safari/537.36"}
+                         "Chrome/131.0 Safari/537.36",
+           "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+           "Accept-Language": "en-GB,en;q=0.9"}
 # Fife Today article ids go up by roughly 2,000 a day.
 FT_IDS_PER_DAY = 2000
 METOFFICE_FIFE = "https://www.metoffice.gov.uk/public/data/PWSCache/WarningsRSS/Region/ta"
@@ -281,6 +284,70 @@ def _validate(ai, headlines, want):
     }
 
 
+def _article_page(ctx, url):
+    for attempt in range(3):
+        try:
+            return ctx.get_bytes(url, timeout=20, headers=BROWSER).decode("utf-8", "replace")
+        except Exception as e:
+            ctx.log(f"article {url} failed (attempt {attempt + 1}): {e}")
+            _time.sleep(3)
+    return None
+
+
+def _when(ctx, it, published):
+    if published:
+        return published.astimezone(ctx.now.tzinfo).strftime("%-d %b")
+    if it.get("age_h") is not None:
+        return datetime.fromtimestamp(ctx.now.timestamp() - it["age_h"] * 3600, ctx.now.tzinfo).strftime("%-d %b")
+    return ""
+
+
+def _budget(it):
+    """Characters of report text under a headline. School threats get more room so
+    the page can say what the school or council actually told parents."""
+    return 360 if is_school_incident(it.get("title", ""), it.get("summary", "")) else 200
+
+
+def add_details(ctx, headlines, shown=None, look_at=8):
+    """Give the top stories a short paragraph copied from the report itself.
+
+    Order of sources: the article page (JSON-LD body or its <p> text), then the
+    paragraph the last published brief had for the same link (a page that 403'd
+    this time), then the feed's own description if it says more than the title.
+    Stories with no text at all move below the ones that have it, so the page
+    shows detail under every top story instead of bare headlines.
+    """
+    shown = shown or SHOWN_STORIES
+    prev = {} if ctx.demo else {
+        it.get("link"): it for it in ((ctx.previous_json("data/morning_brief.json") or {}).get("stories") or [])
+        if it.get("detail")}
+    with_detail, without = [], []
+    for it in headlines:
+        if len(with_detail) >= shown or len(with_detail) + len(without) >= look_at:
+            without.append(it)
+            continue
+        detail, src, published = "", "", None
+        if not ctx.demo and it.get("link"):
+            page = _article_page(ctx, it["link"])
+            if page:
+                art = extract(page)
+                published = art["published"]
+                detail = summarise(art["paragraphs"], it["title"], budget=_budget(it))
+                src = "article" if detail else ""
+        if not detail and it.get("link") in prev:
+            detail, src = prev[it["link"]]["detail"], "previous brief (article page failed this run)"
+        feed_text = (it.get("summary") or "").strip()
+        if not detail and len(feed_text) >= 40 and feed_text.casefold() != it["title"].casefold():
+            detail, src = summarise([feed_text], it["title"]) or feed_text[:220], "feed description"
+        it = {**it, "detail": detail, "detail_from": src, "when": _when(ctx, it, published)}
+        (with_detail if detail else without).append(it)
+        if not detail:
+            ctx.log(f"morning_brief: no article text for {it['title']!r}")
+        else:
+            ctx.log(f"morning_brief: detail from {src} for {it['title']!r}")
+    return with_detail + without
+
+
 SHOWN_STORIES = 4   # what fits on the 600x800 page with the weather strip and countdown
 
 
@@ -339,7 +406,7 @@ def fetch(ctx):
         ctx.log("morning_brief: no brief for today yet, generating one" if age is None
                 else f"morning_brief: last brief is {age / 60:.1f} h old, writing a fresh one")
 
-    headlines = collect_headlines(ctx)
+    headlines = add_details(ctx, collect_headlines(ctx))
     weather, markets = ctx.usable("weather_aqi"), None
     if weather:
         weather = {**weather, "wear": weather.get("wear") or what_to_wear(weather)}

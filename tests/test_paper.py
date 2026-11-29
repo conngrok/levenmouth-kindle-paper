@@ -5,6 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from core.article import extract, summarise
 from core.clothing import what_to_wear
 from core.holidays import countdown, easter, next_holiday
 from core.localnews import classify
@@ -93,6 +94,30 @@ def test_holiday_countdown():
     assert easter(2027) == date(2027, 3, 28)
     assert next_holiday(date(2027, 3, 2)) == (date(2027, 3, 7), "Mother's Day", 5)
     assert next_holiday(date(2027, 6, 1))[1] == "Father's Day"
+
+
+FIX = Path(__file__).resolve().parent / "fixtures"
+
+
+def test_school_statement_gets_article_paragraph():
+    title = "Statement after threatening messages sent to a number of schools in Scotland"
+    art = extract((FIX / "fife_council_school_statement.html").read_text(encoding="utf-8"))
+    text = summarise(art["paragraphs"], title, budget=360)
+    assert text and text != title
+    assert "included all Fife schools" in text
+    assert "hoaxes" in text
+    assert "cookie" not in text.lower() and "back online" not in text
+    # every sentence is copied from the article, not made up
+    body = " ".join(art["paragraphs"])
+    for sent in text.rstrip("…").split(". "):
+        assert sent.strip(". ") in body
+
+
+def test_summary_skips_headline_restatement():
+    paras = ["Forecasters have warned of a risk of flooding and travel disruption as heavy rain hits parts of Scotland.",
+             "The Met Office has issued a yellow weather warning from 03:00 on Monday until 20:00 on Tuesday."]
+    out = summarise(paras, "Flood risk and travel warning as heavy rain to hit Scotland")
+    assert out.startswith("The Met Office")
 
 
 if __name__ == "__main__":
