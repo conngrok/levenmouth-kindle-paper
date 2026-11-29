@@ -54,7 +54,6 @@ def holidays(year: int) -> list[tuple[date, str]]:
         (date(year, 11, 5), "Bonfire Night"),
         (_nth_weekday(year, 11, SUN, 2), "Remembrance Sunday"),
         (date(year, 11, 30), "St Andrew's Day"),
-        (date(year, 12, 24), "Christmas Eve"),
         (date(year, 12, 25), "Christmas Day"),
         (date(year, 12, 26), "Boxing Day"),
         (date(year, 12, 31), "Hogmanay"),

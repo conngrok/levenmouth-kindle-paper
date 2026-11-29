@@ -85,7 +85,9 @@ def test_what_to_wear():
 def test_holiday_countdown():
     assert countdown(date(2026, 11, 29)) == "St Andrew's Day is tomorrow"
     assert countdown(date(2026, 11, 30)) == "Today is St Andrew's Day"
-    assert next_holiday(date(2026, 12, 1))[1] == "Christmas Eve"
+    assert next_holiday(date(2026, 12, 1))[1] == "Christmas Day"
+    assert countdown(date(2026, 12, 1)) == "24 days to Christmas Day"
+    assert countdown(date(2026, 12, 24)) == "Christmas Day is tomorrow"
     assert next_holiday(date(2026, 12, 27))[1] == "Hogmanay"
     assert next_holiday(date(2027, 1, 3))[1] == "Burns Night"
     assert easter(2027) == date(2027, 3, 28)
