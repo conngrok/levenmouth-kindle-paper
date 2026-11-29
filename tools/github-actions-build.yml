@@ -68,7 +68,7 @@ jobs:
         run: python build.py --mode "$MODE"
 
       - name: Publish site to gh-pages
-        if: steps.when.outputs.should == 'yes' && hashFiles('site/api/display') != ''
+        if: steps.when.outputs.should == 'yes'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |

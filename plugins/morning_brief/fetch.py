@@ -57,6 +57,8 @@ def collect_fifetoday_news(ctx):
             continue
         seen.add(title)
         items.append({"source": "Fife Today", "title": title, "link": href, "summary": ""})
+        if len(items) >= 18:
+            break
     ctx.log(f"Fife Today news page: {len(items)} stories")
     return items
 
