@@ -23,7 +23,9 @@ Once GitHub Pages is serving this repo, the TRMNL plugin **Base URL** is:
 
 ## Builds
 
-Actions runs at about 06:17 UK time in winter (07:17 in summer) and every 30 minutes after that. To add or drop a public RSS feed, edit `config.yaml` and push. GitHub may pause scheduled workflows on a public repo after 60 days without a commit; re-run the workflow or push a small change to start them again.
+The live site is published from the `gh-pages` branch. The workflow file that would rebuild it every morning and every 30 minutes is in `tools/github-actions-build.yml`. It could not be added under `.github/workflows/` yet because the GitHub token used here does not have the `workflow` scope. Once a token with that scope is available, copy that file to `.github/workflows/build.yml` and push; then scheduled builds will start.
+
+Until then, the paper is live but will not update by itself. To add or drop a public RSS feed later, edit `config.yaml`.
 
 An OpenRouter key is optional (`OPENROUTER_API_KEY`). Without it, the paper lists filtered headlines instead of writing an AI brief.
 
