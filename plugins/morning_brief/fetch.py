@@ -117,6 +117,20 @@ def collect_headlines(ctx):
             if by_source[src]:
                 mixed.append(by_source[src].pop(0))
     local, fife = partition(mixed)
+
+    def _rank(it):
+        blob = f"{it.get('title','')} {it.get('summary','')}".lower()
+        if any(k in blob for k in ("weather warning", "flood", "storm", "heavy rain",
+                                  "yellow warning", "amber warning", "red warning")):
+            return 0
+        if any(k in blob for k in ("a92", "a915", "a955", "school", "nursery", "nurseries")):
+            return 1
+        if any(k in blob for k in ("nhs", "a&e", "gp", "health", "grit", "winter",
+                                  "scotrail", "train", "timetable", "bus")):
+            return 2
+        return 3
+
+    fife = sorted(fife, key=_rank)
     # Local stories first; a few Fife-wide items may appear as a short note.
     selected, seen = [], set()
     for it in local + fife:
