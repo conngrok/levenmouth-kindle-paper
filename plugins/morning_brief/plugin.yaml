@@ -1,0 +1,9 @@
+name: morning_brief
+title: Levenmouth Paper
+order: 30
+show:
+  - "05:30-10:00"
+  - "12:00-14:00"
+settings:
+  refresh_hours: 3
+  quiet_until: "06:00"

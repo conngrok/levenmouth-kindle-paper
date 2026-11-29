@@ -1,0 +1,41 @@
+<div class="layout" style="gap:13px">
+  <div class="flex between center-y">
+    <span class="label">{{ date_long }}</span>
+    <span class="label">Levenmouth &amp; Fife</span>
+  </div>
+
+  <span class="title title--large">Schools &amp; nurseries</span>
+
+  <span class="label">Emergency closures</span>
+  {% if closures.status == "ok" %}
+    <ul class="bullets" style="gap:6px">
+      {% for line in closures.items limit: 4 %}
+      <li class="clamp-3" style="font-size:17px">{{ line }}</li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <span class="description" style="font-size:16px">Live emergency closures could not be read automatically. Check fife.gov.uk/closures for official notices.</span>
+  {% endif %}
+
+  <div class="divider"></div>
+
+  <span class="label">Public headlines</span>
+  <div class="flex col grow" style="overflow:hidden;margin-top:-4px;gap:9px" data-fit>
+    {% for s in local_stories limit: 6 %}
+    <div class="item" data-fit-item>
+      <div class="meta"></div>
+      <div class="content">
+        <span class="title title--small clamp-2" style="font-size:19px">{{ s.title }}</span>
+        <span class="description clamp-1" style="font-size:15px">{{ s.source }}{% if s.scope == "fife" %} · may affect Fife{% endif %}</span>
+      </div>
+    </div>
+    {% endfor %}
+    {% if local_stories.size == 0 and empty_reason != blank %}
+    <span class="description" style="font-size:16px">{{ empty_reason }}</span>
+    {% endif %}
+  </div>
+</div>
+<div class="title_bar">
+  {{ meta.glyph }}<span class="title">{{ meta.title }}</span>
+  <span class="instance">updated {{ meta.updated }}</span>
+</div>

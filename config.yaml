@@ -1,0 +1,50 @@
+# Levenmouth Kindle paper — public daily page for a jailbroken Kindle Touch.
+# This is NOT The Fife Gazette website and must stay public (no password).
+# GitHub Actions fills site_url from this repository when it is empty.
+
+site_url: "https://conngrok.github.io/levenmouth-kindle-paper"
+
+title: "Levenmouth Paper"
+timezone: "Europe/London"
+clock: "24h"
+
+location:
+  name: "Leven / Methil"
+  latitude: 56.195
+  longitude: -3.000
+
+# Public RSS only. Headlines are filtered to Levenmouth and Fife-wide items
+# that could affect the area. The national BBC UK feed is not included.
+feeds:
+  - name: "BBC Edinburgh East & Fife"
+    url: "https://feeds.bbci.co.uk/news/scotland/edinburgh_east_and_fife/rss.xml"
+  - name: "Fife Today"
+    url: "https://www.fifetoday.co.uk/rss"
+  - name: "Fife Council"
+    url: "https://www.fife.gov.uk/news/rss/rss-news"
+
+max_headlines_per_feed: 20
+
+ai:
+  models: "auto-free"
+  prefer: ["nemotron-3-ultra", "gemma-4-31b", "gemma-4", "nemotron-3-super", "deepseek", "qwen3", "llama-4"]
+  avoid: ["safety", "guard", "code", "laguna", "inkling"]
+  reader_profile: >
+    Someone living in Methil and Leven, in the Levenmouth area of Fife
+    (also Buckhaven, Kennoway, Windygates, East Wemyss and nearby villages).
+    They want a daily local paper: weather, headlines around those places,
+    and anything that would affect the area. They especially want to know
+    if something has happened at local nurseries or schools, from public
+    sources only. Prefer Levenmouth stories. Wider Fife news belongs only
+    in a short "might affect Fife" note, and only when it clearly could
+    affect Fife or Fife schools as a whole. Do not include national UK
+    stories, and never name or describe individual children.
+  stories: 5
+
+# Kindle Touch (K5) panel: 600 x 800, 16 greys.
+screen:
+  width: 600
+  height: 800
+  refresh_seconds: 1800
+
+feed_history: 7

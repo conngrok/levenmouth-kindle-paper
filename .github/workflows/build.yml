@@ -1,0 +1,66 @@
+name: Build Kindle site
+
+on:
+  schedule:
+    - cron: "17 6 * * *"     # 06:17 UK winter / 07:17 UK summer: write today's brief
+    - cron: "7,37 * * * *"   # every 30 min: weather, schools, screens
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "full = write a new AI brief now, refresh = reuse today's"
+        type: choice
+        options: [full, refresh]
+        default: full
+
+permissions:
+  contents: write
+
+concurrency:
+  group: kindle-paper
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install
+        run: |
+          pip install -r requirements.txt
+          python -m playwright install --with-deps chromium
+
+      - name: Build
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || (github.event.schedule == '17 6 * * *' && 'full' || 'refresh') }}
+        run: python build.py --mode "$MODE"
+
+      - name: Publish site to gh-pages
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -d site
+          test -f site/api/display
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          work=$(mktemp -d)
+          cp -a site/. "$work/"
+          cd "$work"
+          git init
+          git checkout -b gh-pages
+          git add -A
+          git commit -m "Publish Levenmouth paper $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          git remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git push -f origin gh-pages
