@@ -122,10 +122,16 @@ def collect_headlines(ctx):
 
     def _rank(it):
         blob = f"{it.get('title','')} {it.get('summary','')}".lower()
+        src = it.get("source", "")
+        if any(k in blob for k in ("school", "nursery", "nurseries", "a92", "a915", "a955")):
+            return 0
+        if src in ("BBC Scotland", "BBC Edinburgh East & Fife", "Met Office") and any(
+            k in blob for k in ("weather warning", "flood", "storm", "heavy rain",
+                                "yellow warning", "amber warning", "red warning", "travel warning")
+        ):
+            return 0
         if any(k in blob for k in ("weather warning", "flood", "storm", "heavy rain",
                                   "yellow warning", "amber warning", "red warning")):
-            return 0
-        if any(k in blob for k in ("a92", "a915", "a955", "school", "nursery", "nurseries")):
             return 1
         if any(k in blob for k in ("nhs", "a&e", "gp", "health", "grit", "winter",
                                   "scotrail", "train", "timetable", "bus")):
