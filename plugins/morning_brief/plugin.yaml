@@ -4,5 +4,5 @@ order: 30
 show:
   - "00:00-23:59"
 settings:
-  refresh_hours: 3
+  refresh_hours: 11
   quiet_until: "06:00"

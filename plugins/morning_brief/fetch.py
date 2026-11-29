@@ -10,6 +10,9 @@ from datetime import date, datetime, time
 from email.utils import format_datetime
 from pathlib import Path
 
+import html as html_lib
+import re
+
 import feedparser
 
 from core import fmt, llm
@@ -21,6 +24,63 @@ SYSTEM = (
     "Plain words, no hype, no emojis. Only use the stories you are given and refer to them by id; "
     "never invent facts, numbers or links. Reply with a single JSON object and nothing else."
 )
+
+
+FT_NEWS_URL = "https://www.fifetoday.co.uk/news"
+FT_SKIP_PATH = ("/sport/", "/football/", "/rugby/", "/lifestyle/", "/recommended/",
+                "/read-this/", "/must-read/", "/in-pictures/")
+METOFFICE_FIFE = "https://www.metoffice.gov.uk/public/data/PWSCache/WarningsRSS/Region/ta"
+
+
+def collect_fifetoday_news(ctx):
+    """Fife Today's /rss feed is often only sport and car reviews. The public
+    /news page has the actual Fife stories (title and link only)."""
+    items, seen = [], set()
+    try:
+        html = ctx.get_bytes(FT_NEWS_URL, timeout=20).decode("utf-8", "replace")
+    except Exception as e:
+        ctx.log(f"Fife Today news page failed: {e}")
+        return items
+    for m in re.finditer(r'href="([^"]+)"[^>]*?(?:aria-label|title)="([^"]+)"', html):
+        href = html_lib.unescape(m.group(1))
+        title = html_lib.unescape(m.group(2)).strip()
+        if not re.search(r"-\d+$", href) or not title:
+            continue
+        if href.startswith("/"):
+            href = "https://www.fifetoday.co.uk" + href
+        path = href.lower()
+        if any(s in path for s in FT_SKIP_PATH):
+            continue
+        if title.lower().startswith("in pictures"):
+            continue
+        if title in seen:
+            continue
+        seen.add(title)
+        items.append({"source": "Fife Today", "title": title, "link": href, "summary": ""})
+    ctx.log(f"Fife Today news page: {len(items)} stories")
+    return items
+
+
+def collect_metoffice(ctx):
+    try:
+        parsed = feedparser.parse(ctx.get_bytes(METOFFICE_FIFE, timeout=20))
+    except Exception as e:
+        ctx.log(f"Met Office warnings failed: {e}")
+        return []
+    items = []
+    for entry in parsed.entries:
+        title = fmt.strip_html(entry.get("title", ""))
+        summary = fmt.strip_html(entry.get("summary", ""), 280)
+        if not title:
+            continue
+        items.append({
+            "source": "Met Office",
+            "title": title,
+            "link": entry.get("link", ""),
+            "summary": summary,
+        })
+    return items
+
 
 
 def collect_headlines(ctx):
@@ -44,6 +104,9 @@ def collect_headlines(ctx):
                 "link": entry.get("link", ""),
                 "summary": fmt.strip_html(entry.get("summary", ""), 280),
             })
+    if not ctx.demo:
+        items.extend(collect_fifetoday_news(ctx))
+        items.extend(collect_metoffice(ctx))
     # Interleave sources so one busy feed doesn't crowd out the rest.
     by_source = {}
     for it in items:
@@ -55,7 +118,13 @@ def collect_headlines(ctx):
                 mixed.append(by_source[src].pop(0))
     local, fife = partition(mixed)
     # Local stories first; a few Fife-wide items may appear as a short note.
-    selected = local + fife
+    selected, seen = [], set()
+    for it in local + fife:
+        key = it["title"].casefold()
+        if key in seen:
+            continue
+        seen.add(key)
+        selected.append(it)
     for i, it in enumerate(selected, 1):
         it["id"] = f"s{i}"
     return selected

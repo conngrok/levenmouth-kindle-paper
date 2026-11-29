@@ -22,6 +22,8 @@ feeds:
     url: "https://www.fifetoday.co.uk/rss"
   - name: "Fife Council"
     url: "https://www.fife.gov.uk/news/rss/rss-news"
+  - name: "BBC Scotland"
+    url: "https://feeds.bbci.co.uk/news/scotland/rss.xml"
 
 max_headlines_per_feed: 20
 
@@ -32,13 +34,13 @@ ai:
   reader_profile: >
     Someone living in Methil and Leven, in the Levenmouth area of Fife
     (also Buckhaven, Kennoway, Windygates, East Wemyss and nearby villages).
-    They want a daily local paper: weather, headlines around those places,
-    and anything that would affect the area. They especially want to know
-    if something has happened at local nurseries or schools, from public
-    sources only. Prefer Levenmouth stories. Wider Fife news belongs only
-    in a short "might affect Fife" note, and only when it clearly could
-    affect Fife or Fife schools as a whole. Do not include national UK
-    stories, and never name or describe individual children.
+    They want a daily local paper of news that would actually affect them
+    in Fife: weather, schools and nurseries, NHS and GPs, roads (A92, A915,
+    A955), Fife trains and buses, flooding, grit, bins, and Fife Council
+    services. Nothing about sport. Not other towns' own news unless it
+    would affect Levenmouth. No national UK stories that are not a weather
+    or travel warning covering Fife, and never name or describe individual
+    children.
   stories: 5
 
 # Kindle Touch (K5) panel: 600 x 800, 16 greys.
