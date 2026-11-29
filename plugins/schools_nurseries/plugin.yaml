@@ -1,6 +1,4 @@
 name: schools_nurseries
 title: Schools & Nurseries
 order: 25
-show:
-  - "06:00-10:00"
-  - "14:00-16:00"
+show: []   # still built into the data; Kindle always shows the Fife news page.

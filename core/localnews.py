@@ -19,14 +19,20 @@ LOCAL_PLACES = [
 
 # Towns/areas elsewhere in Fife (or Edinburgh in the BBC East & Fife feed)
 # so a story only about those places is not treated as local.
-OTHER_PLACES = [
+# Other towns in Fife. These count as Fife news (not Levenmouth-local).
+FIFE_TOWNS = [
     "Dunfermline", "Kirkcaldy", "Glenrothes", "Cowdenbeath", "Rosyth",
     "Inverkeithing", "Dalgety Bay", "St Andrews", "Cupar", "Anstruther",
     "Pittenweem", "Crail", "St Monans", "Burntisland", "Kinghorn",
     "Lochgelly", "Kelty", "Cardenden", "Lochore", "Ballingry",
     "Tayport", "Newport-on-Tay", "Newburgh", "Auchtermuchty", "Ladybank",
     "Kincardine", "High Valleyfield", "Oakley", "Townhill", "Crossgates",
-    "Edinburgh", "Musselburgh", "Livingston", "Raith Rovers",
+    "Raith Rovers",
+]
+
+# Outside Fife, from the BBC Edinburgh, East & Fife feed. Drop these unless Fife-wide.
+OTHER_PLACES = [
+    "Edinburgh", "Musselburgh", "Livingston",
 ]
 
 SCHOOL_WORDS = [
@@ -49,6 +55,7 @@ def _words_re(terms: list[str]) -> re.Pattern:
 
 LOCAL_RE = _words_re(LOCAL_PLACES)
 OTHER_RE = _words_re(OTHER_PLACES)
+FIFE_TOWN_RE = _words_re(FIFE_TOWNS)
 SCHOOL_RE = _words_re(SCHOOL_WORDS)
 FIFE_WIDE_RE = _words_re(FIFE_WIDE_WORDS)
 FIFE_RE = re.compile(r"(?<![A-Za-z])Fife(?![A-Za-z])", re.I)
@@ -87,11 +94,15 @@ def classify(title: str = "", summary: str = "", source: str = "") -> str:
     body = (title, summary)
     if is_local(*body):
         return "local"
-    if is_other_place(*body) and not is_fife_wide(*body):
+    if is_other_place(*body) and not is_fife_wide(*body) and not FIFE_TOWN_RE.search(_blob(*body)):
         return "drop"
+    if FIFE_TOWN_RE.search(_blob(*body)):
+        return "fife"
     if is_fife_wide(*body):
         return "fife"
     if is_school(*body) and FIFE_RE.search(_blob(*body)):
+        return "fife"
+    if FIFE_RE.search(_blob(*body)) and not is_other_place(*body):
         return "fife"
     return "drop"
 

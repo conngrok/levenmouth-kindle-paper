@@ -1,7 +1,4 @@
 name: weather_aqi
 title: Weather
 order: 10
-show:
-  - "10:00-12:00"
-  - "16:00-23:59"
-  - "00:00-05:59"
+show: []   # still built; shown as the strip on the Fife news page. Kindle always shows the news.
