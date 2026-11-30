@@ -120,6 +120,239 @@ def test_summary_skips_headline_restatement():
     assert out.startswith("The Met Office")
 
 
+
+
+def test_kindle_message_normalise_and_parse():
+    from core.kindle_message import KINDLE_MESSAGE_MAX, kindle_fields, normalise_kindle_text, parse_kindle_message
+
+    assert normalise_kindle_text("  Pick up milk  ") == "Pick up milk"
+    assert normalise_kindle_text("hello\n\n\n\nworld") == "hello\n\nworld"
+    assert len(normalise_kindle_text("x" * 500)) == KINDLE_MESSAGE_MAX
+    assert parse_kindle_message(None) == {"text": "", "updatedAt": ""}
+    assert parse_kindle_message({"text": "  Bins out tonight  ", "updatedAt": "2026-11-30T10:00:00Z"}) == {
+        "text": "Bins out tonight",
+        "updatedAt": "2026-11-30T10:00:00Z",
+    }
+    assert kindle_fields({"text": ""})["kindle_message"] == ""
+    fields = kindle_fields({"text": "See you at 6", "updatedAt": "2026-11-30T11:00:00Z"})
+    assert fields["kindle_message"] == "See you at 6"
+    assert fields["kindle_message_updated"] == "2026-11-30T11:00:00Z"
+
+
+def test_kindle_message_override_and_reuse_on_failure():
+    import os
+    import tempfile
+    from pathlib import Path
+
+    from core import kindle_message as km
+
+    class Ctx:
+        demo = False
+        session = None
+
+        def log(self, *parts):
+            pass
+
+        def previous_json(self, rel):
+            return None
+
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        cache = tmp / "cache.json"
+        orig_cache = km.CACHE_PATH
+        km.CACHE_PATH = cache
+        os.environ.pop("KINDLE_MESSAGE_PATH", None)
+        os.environ.pop("GH_TOKEN", None)
+        os.environ.pop("GITHUB_TOKEN", None)
+        try:
+            empty = km.load_kindle_message(Ctx())
+            assert empty["text"] == ""
+
+            override = tmp / "sample.json"
+            override.write_text(
+                '{"text": "  Pick up milk, bins out tonight  ", "updatedAt": "2026-11-30T10:30:00Z"}',
+                encoding="utf-8",
+            )
+            os.environ["KINDLE_MESSAGE_PATH"] = str(override)
+            loaded = km.load_kindle_message(Ctx())
+            assert loaded["text"] == "Pick up milk, bins out tonight"
+            assert cache.is_file()
+
+            os.environ.pop("KINDLE_MESSAGE_PATH")
+            orig_fetch = km.fetch_remote
+            km.fetch_remote = lambda ctx: None
+            try:
+                reused = km.load_kindle_message(Ctx())
+                assert reused["text"] == "Pick up milk, bins out tonight"
+            finally:
+                km.fetch_remote = orig_fetch
+        finally:
+            km.CACHE_PATH = orig_cache
+            os.environ.pop("KINDLE_MESSAGE_PATH", None)
+
+
+def _brief_vars(**overrides):
+    meta = {"date_long": "Monday, 30 November", "glyph": "", "title": "Levenmouth Paper", "updated": "11:00"}
+    base = dict(
+        kindle_message="",
+        countdown=None,
+        summary=[],
+        stories=[],
+        fife_notes=[],
+        weather=None,
+        wear="",
+        focus="",
+        generated_at="11:00",
+        meta=meta,
+        date_short="Mon 30 Nov",
+    )
+    base.update(overrides)
+    return base
+
+
+def test_kindle_message_strip_in_template():
+    from pathlib import Path
+
+    from liquid import Environment
+
+    root = Path(__file__).resolve().parents[1]
+    tmpl = (root / "plugins/morning_brief/template.liquid").read_text(encoding="utf-8")
+    env = Environment()
+    blank = env.from_string(tmpl).render(**_brief_vars())
+    assert "Pick up milk" not in blank
+    assert ">Note<" not in blank
+    shown = env.from_string(tmpl).render(**_brief_vars(kindle_message="Pick up milk <please>"))
+    assert shown.index("Note") < shown.index("Pick up milk")
+    assert "Pick up milk &lt;please&gt;" in shown
+    assert "Pick up milk <please>" not in shown
+
+
+def _colour_photo_bytes():
+    from io import BytesIO
+
+    from PIL import Image
+
+    img = Image.new("RGB", (240, 160))
+    pixels = img.load()
+    for y in range(160):
+        for x in range(240):
+            pixels[x, y] = ((x * 3) % 256, (y * 5) % 256, (x + y) % 256)
+    buf = BytesIO()
+    img.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def test_story_photo_eink_and_rss_og_parse():
+    from core.story_photos import (
+        THUMB_SIZE,
+        eink_thumbnail,
+        og_image_url,
+        rss_image_url,
+        thumbnail_data_uri,
+    )
+
+    thumb = eink_thumbnail(_colour_photo_bytes())
+    assert thumb is not None
+    assert thumb.size == THUMB_SIZE
+    assert thumb.mode == "L"
+    pixels = list(thumb.get_flattened_data() if hasattr(thumb, "get_flattened_data") else thumb.getdata())
+    values = set(pixels)
+    allowed = {min(255, i * 17) for i in range(16)}
+    assert values <= allowed
+    assert len(values) >= 8  # recognisable photo, not 1-bit speckle
+    assert 60 <= (sum(pixels) / len(pixels)) <= 200
+    uri = thumbnail_data_uri(_colour_photo_bytes())
+    assert uri and uri.startswith("data:image/png;base64,")
+
+    assert eink_thumbnail(b"not-an-image") is None
+    assert eink_thumbnail(b"") is None
+    assert thumbnail_data_uri(b"%%%%") is None
+
+    entry = {
+        "media_thumbnail": [{"url": "https://ichef.bbci.co.uk/ace/standard/240/cpsprodpb/pic.jpg", "width": "240"}],
+        "media_content": [{"url": "https://ichef.bbci.co.uk/ace/standard/240/cpsprodpb/pic.jpg", "width": "240", "medium": "image"}],
+        "summary": '<img src="https://example.com/spacer.gif">',
+    }
+    url = rss_image_url(entry)
+    assert "ichef.bbci.co.uk" in url
+    assert "/ace/standard/800/" in url
+
+    og_html = (
+        '<html><head><meta property="og:image" content='
+        '"https://www.fifetoday.co.uk/jpim-static/image/2026/road.jpg"></head></html>'
+    )
+    assert og_image_url(og_html) == "https://www.fifetoday.co.uk/jpim-static/image/2026/road.jpg"
+    assert og_image_url("<html></html>") == ""
+    assert og_image_url('<meta property="og:image" content="https://example.com/logo-header.png">') == ""
+
+
+def test_story_photo_failure_leaves_story_intact():
+    from pathlib import Path
+
+    from liquid import Environment
+
+    from core.story_photos import attach_story_photos
+
+    class Ctx:
+        demo = True
+
+        def log(self, *parts):
+            pass
+
+        def previous_json(self, rel):
+            return None
+
+        def get_bytes(self, url, timeout=10, headers=None):
+            raise RuntimeError("network should not be used")
+
+    stories = [
+        {
+            "title": "Overnight work starts on the A92",
+            "source": "Fife Today",
+            "link": "https://example.com/a92",
+            "detail": "Work starts this weekend.",
+            "image": "https://example.com/missing.jpg",
+        },
+        {
+            "title": "Flood warning",
+            "source": "BBC Scotland",
+            "link": "https://example.com/flood",
+            "detail": "Heavy rain.",
+            "image_bytes": b"not-an-image",
+        },
+        {
+            "title": "Fife health services",
+            "source": "Fife Today",
+            "link": "https://example.com/health",
+            "detail": "Winter plan.",
+            "image_path": "/no/such/photo.jpg",
+        },
+    ]
+    out = attach_story_photos(Ctx(), stories, limit=2)
+    assert out is stories
+    assert out[0]["title"] == "Overnight work starts on the A92"
+    assert "photo" not in out[0]
+    assert "photo" not in out[1]
+
+    stories[0]["image_bytes"] = _colour_photo_bytes()
+    stories[0].pop("photo", None)
+    attach_story_photos(Ctx(), stories, limit=2)
+    assert stories[0]["photo"].startswith("data:image/png;base64,")
+    assert stories[1]["title"] == "Flood warning"
+    assert "photo" not in stories[1]
+
+    root = Path(__file__).resolve().parents[1]
+    tmpl = (root / "plugins/morning_brief/template.liquid").read_text(encoding="utf-8")
+    html = Environment().from_string(tmpl).render(
+        **_brief_vars(stories=stories[:2], kindle_message="Bins out tonight")
+    )
+    assert "Overnight work starts on the A92" in html
+    assert "Flood warning" in html
+    assert stories[0]["photo"] in html
+    assert html.count('width="120"') == 1
+    assert "Bins out tonight" in html
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

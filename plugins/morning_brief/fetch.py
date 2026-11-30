@@ -23,6 +23,8 @@ from core.article import extract, summarise
 from core.clothing import what_to_wear
 from core.holidays import countdown
 from core.feed import write_feed
+from core.kindle_message import kindle_fields, load_kindle_message
+from core.story_photos import attach_story_photos, og_image_url, rss_image_url
 from core.localnews import is_local, is_school_incident, partition3
 
 SYSTEM = (
@@ -171,9 +173,14 @@ def _carry_over(ctx, source):
         if it.get("source") != source:
             continue
         age = it.get("age_h")
-        out.append({"source": source, "title": it.get("title", ""), "link": it.get("link", ""),
+        carried = {"source": source, "title": it.get("title", ""), "link": it.get("link", ""),
                     "summary": it.get("summary", ""),
-                    "age_h": None if age is None else round(age + since_h, 1)})
+                    "age_h": None if age is None else round(age + since_h, 1)}
+        if it.get("image"):
+            carried["image"] = it["image"]
+        if it.get("photo"):
+            carried["photo"] = it["photo"]
+        out.append(carried)
     if out:
         ctx.log(f"feed {source}: kept {len(out)} stories from the last published brief")
     return out
@@ -201,13 +208,17 @@ def collect_headlines(ctx):
             title = fmt.strip_html(entry.get("title", ""))
             if not title:
                 continue
-            items.append({
+            item = {
                 "source": feed["name"],
                 "title": title,
                 "link": entry.get("link", ""),
                 "summary": fmt.strip_html(entry.get("summary", ""), 280),
                 "age_h": None if ctx.demo else _age_h(ctx, entry),
-            })
+            }
+            image = rss_image_url(entry, base=item["link"])
+            if image:
+                item["image"] = image
+            items.append(item)
     if not ctx.demo:
         items.extend(collect_fifetoday_news(ctx))
         items.extend(collect_metoffice(ctx))
@@ -327,6 +338,7 @@ def add_details(ctx, headlines, shown=None, look_at=8):
             without.append(it)
             continue
         detail, src, published = "", "", None
+        it = {**it}
         if not ctx.demo and it.get("link"):
             page = _article_page(ctx, it["link"])
             if page:
@@ -334,8 +346,18 @@ def add_details(ctx, headlines, shown=None, look_at=8):
                 published = art["published"]
                 detail = summarise(art["paragraphs"], it["title"], budget=_budget(it))
                 src = "article" if detail else ""
-        if not detail and it.get("link") in prev:
-            detail, src = prev[it["link"]]["detail"], "previous brief (article page failed this run)"
+                if not it.get("image"):
+                    image = og_image_url(page, base=it.get("link") or "")
+                    if image:
+                        it["image"] = image
+        if it.get("link") in prev:
+            earlier = prev[it["link"]]
+            if not detail:
+                detail, src = earlier["detail"], "previous brief (article page failed this run)"
+            if not it.get("image") and earlier.get("image"):
+                it["image"] = earlier["image"]
+            if not it.get("photo") and earlier.get("photo"):
+                it["photo"] = earlier["photo"]
         feed_text = (it.get("summary") or "").strip()
         if not detail and len(feed_text) >= 40 and feed_text.casefold() != it["title"].casefold():
             detail, src = summarise([feed_text], it["title"]) or feed_text[:220], "feed description"
@@ -391,18 +413,28 @@ def _age_minutes(ctx, prev: dict) -> float | None:
     return (ctx.now.timestamp() - float(ts)) / 60
 
 
+def _finish(ctx, data):
+    """Attach Kindle note fields and story thumbnails. Photo failures are ignored."""
+    try:
+        attach_story_photos(ctx, (data or {}).get("stories") or [])
+    except Exception as exc:
+        ctx.log(f"story photos skipped ({type(exc).__name__})")
+    return data
+
+
 def fetch(ctx):
+    message_fields = kindle_fields(load_kindle_message(ctx))
     if ctx.mode == "refresh":
         prev = ctx.previous_json("data/morning_brief.json")
         quiet_until = time.fromisoformat(str(ctx.settings.get("quiet_until", "06:00")))
         if prev and ctx.now.time() < quiet_until:
             ctx.log(f"morning_brief: before {quiet_until:%H:%M}, keeping the brief from {prev.get('date')} {prev.get('generated_at')}")
-            return prev
+            return _finish(ctx, {**prev, **message_fields})
         hours = float(ctx.settings.get("refresh_hours", 3) or 0)
         age = _age_minutes(ctx, prev) if prev and prev.get("date") == ctx.today else None
         if age is not None and (hours <= 0 or age < hours * 60 - SLACK_MINUTES):
             ctx.log(f"morning_brief: reusing the brief from {prev.get('generated_at')}")
-            return prev
+            return _finish(ctx, {**prev, **message_fields})
         ctx.log("morning_brief: no brief for today yet, generating one" if age is None
                 else f"morning_brief: last brief is {age / 60:.1f} h old, writing a fresh one")
 
@@ -412,9 +444,9 @@ def fetch(ctx):
         weather = {**weather, "wear": weather.get("wear") or what_to_wear(weather)}
     want = int(ctx.cfg.get("ai", {}).get("stories", 5))
     if not headlines:
-        return {"available": bool(weather), "date": ctx.today, "ai": False, "model": None,
+        return _finish(ctx, {"available": bool(weather), "date": ctx.today, "ai": False, "model": None,
                 "countdown": countdown(ctx.now.date()), "wear": what_to_wear(weather),
-                **_fallback([], weather, want)}
+                **_fallback([], weather, want), **message_fields})
 
     if ctx.demo:
         ai, model = ctx.fixture("llm_brief.json"), "demo/fixture"
@@ -431,7 +463,7 @@ def fetch(ctx):
     if "fife_notes" not in brief:
         used_ids = {s.get("id") for s in brief.get("stories") or []}
         brief["fife_notes"] = [h for h in headlines if h.get("scope") == "fife" and h.get("id") not in used_ids][:2]
-    return {
+    return _finish(ctx, {
         "available": True,
         "date": ctx.today,
         "date_long": ctx.now.strftime("%A, %d %B %Y"),
@@ -445,7 +477,8 @@ def fetch(ctx):
         "date_short": ctx.now.strftime("%a %-d %b"),
         "wear": what_to_wear(weather),
         **brief,
-    }
+        **message_fields,
+    })
 
 
 def publish(ctx, data, site_dir: Path):

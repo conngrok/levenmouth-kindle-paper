@@ -123,7 +123,8 @@ def render_pngs(ctx: Context, jobs: list[tuple[Plugin, dict]], out_dir: Path,
             raw = work / f"{plugin.name}.raw.png"
             page.screenshot(path=str(raw), clip={"x": 0, "y": 0, "width": w, "height": h})
             img = Image.open(raw).convert("L")
-            # Kindle panels show 16 grey levels; snapping avoids muddy dithering on device.
+            # Kindle panels show 16 grey levels (0, 17, …, 255), not 1-bit.
+            # Story thumbs are already on this grid, so this snap leaves them intact.
             img = img.point(lambda v: round(v / 17) * 17)
             dest = out_dir / f"{plugin.name}.png"
             img.save(dest, optimize=True)

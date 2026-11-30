@@ -4,6 +4,20 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
+LOCK="${PUBLISH_LOCK:-$ROOT/logs/publish.lock}"
+mkdir -p "$ROOT/logs"
+exec 9>"$LOCK"
+if [[ "${KINDLE_WATCH_SKIP_IF_LOCKED:-}" == "1" ]]; then
+  if ! flock -n 9; then
+    echo "publish already running; skipping"
+    exit 0
+  fi
+else
+  if ! flock -w 900 9; then
+    echo "could not get publish lock" >&2
+    exit 1
+  fi
+fi
 MODE="${1:-refresh}"
 .venv/bin/python build.py --mode "$MODE"
 test -d site
