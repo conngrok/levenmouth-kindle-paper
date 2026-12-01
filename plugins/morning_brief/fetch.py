@@ -19,13 +19,16 @@ import calendar
 import time as _time
 
 from core import fmt, llm
-from core.article import extract, summarise
+from core.article import BOILER_RE, canonical_news_url, extract, is_repeat_of_title, og_description, summarise
 from core.clothing import what_to_wear
 from core.holidays import countdown
 from core.feed import write_feed
 from core.kindle_message import kindle_fields, load_kindle_message
 from core.story_photos import attach_story_photos, og_image_url, rss_image_url
-from core.localnews import is_local, is_school_incident, partition3
+from core.localnews import (
+    is_diageo_fife, is_local, is_major_nhs_diageo, is_nhs_fife,
+    is_school_incident, is_wider_nhs_or_diageo, partition3,
+)
 
 SYSTEM = (
     "You write a crisp morning brief for one reader, read on a small e-ink screen. "
@@ -45,6 +48,16 @@ BROWSER = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KH
 # Fife Today article ids go up by roughly 2,000 a day.
 FT_IDS_PER_DAY = 2000
 METOFFICE_FIFE = "https://www.metoffice.gov.uk/public/data/PWSCache/WarningsRSS/Region/ta"
+NHS_FIFE_NEWS_URL = "https://www.nhsfife.org/news-updates/latest-news/"
+# Free Google News RSS (no key). Fetched gently and skipped on 429/503.
+GOOGLE_NEWS_FEEDS = [
+    ("Google News NHS Fife",
+     "https://news.google.com/rss/search?q=NHS+Fife&hl=en-GB&gl=GB&ceid=GB:en"),
+    ("Google News NHS Scotland",
+     "https://news.google.com/rss/search?q=%22NHS+Scotland%22+OR+%22Scotland%27s+NHS%22&hl=en-GB&gl=GB&ceid=GB:en"),
+    ("Google News Diageo Fife",
+     "https://news.google.com/rss/search?q=Diageo+(Leven+OR+%22Cameron+Bridge%22+OR+Fife)&hl=en-GB&gl=GB&ceid=GB:en"),
+]
 
 
 def collect_fifetoday_news(ctx):
@@ -105,6 +118,126 @@ def collect_metoffice(ctx):
     return items
 
 
+
+def _parse_uk_date_age_h(ctx, text):
+    raw = fmt.strip_html(text or "")
+    for fmt_s in ("%d %B %Y", "%d %b %Y"):
+        try:
+            d = datetime.strptime(raw, fmt_s)
+            return round((ctx.now.timestamp() - d.replace(tzinfo=ctx.tz).timestamp()) / 3600, 1)
+        except ValueError:
+            continue
+    return None
+
+
+def collect_nhsfife_news(ctx):
+    """Official NHS Fife news listing (no public RSS). Title, date, link, image."""
+    items, seen = [], set()
+    try:
+        html = ctx.get_bytes(NHS_FIFE_NEWS_URL, timeout=20, headers=BROWSER).decode("utf-8", "replace")
+    except Exception as e:
+        ctx.log(f"NHS Fife news page failed: {e}")
+        return _carry_over(ctx, "NHS Fife")
+    for m in re.finditer(r'class="card card--news"(.*?)class="card__icon', html, re.S):
+        card = m.group(1)
+        title_m = re.search(r'<h3 class="card__title">(.*?)</h3>', card, re.S)
+        href_m = re.search(r'<a href="([^"]+)"', card)
+        if not title_m or not href_m:
+            continue
+        title = fmt.strip_html(title_m.group(1))
+        href = html_lib.unescape(href_m.group(1)).strip()
+        if not title or not href:
+            continue
+        if href.startswith("/"):
+            href = "https://www.nhsfife.org" + href
+        if title in seen:
+            continue
+        seen.add(title)
+        date_m = re.search(r'<span class="card__subtitle[^"]*">(.*?)</span>', card, re.S)
+        img_m = re.search(r'<img[^>]+src="([^"]+)"', card)
+        image = html_lib.unescape(img_m.group(1)).strip() if img_m else ""
+        if image.startswith("/"):
+            image = "https://www.nhsfife.org" + image
+        item = {
+            "source": "NHS Fife",
+            "title": title,
+            "link": href,
+            "summary": "",
+            "age_h": _parse_uk_date_age_h(ctx, date_m.group(1) if date_m else ""),
+        }
+        if image:
+            item["image"] = image
+        items.append(item)
+    ctx.log(f"NHS Fife news page: {len(items)} stories")
+    return items
+
+
+def _google_news_title(entry):
+    title = fmt.strip_html(entry.get("title", ""))
+    src = ""
+    source = entry.get("source")
+    if isinstance(source, dict):
+        src = fmt.strip_html(source.get("title", ""))
+    elif isinstance(source, str):
+        src = fmt.strip_html(source)
+    if src and title.endswith(" - " + src):
+        title = title[: -len(" - " + src)].rstrip()
+    return title, src
+
+
+def collect_google_news(ctx):
+    """Google News RSS queries. Space requests out and skip a feed that fails."""
+    if ctx.demo:
+        return []
+    items = []
+    per_feed = int(ctx.cfg.get("max_headlines_per_feed", 12))
+    for i, (name, url) in enumerate(GOOGLE_NEWS_FEEDS):
+        parsed = None
+        if i:
+            _time.sleep(4)
+        for attempt in range(2):
+            try:
+                raw = ctx.get_bytes(url, timeout=20, headers=BROWSER)
+                parsed = feedparser.parse(raw)
+                break
+            except Exception as e:
+                ctx.log(f"feed {name} failed (attempt {attempt + 1}): {e}")
+                if attempt == 0:
+                    _time.sleep(8)
+        if parsed is None:
+            items.extend(_carry_over(ctx, name))
+            continue
+        kept = 0
+        for entry in parsed.entries[:per_feed]:
+            title, publisher = _google_news_title(entry)
+            if not title:
+                continue
+            item = {
+                "source": name,
+                "title": title,
+                "link": entry.get("link", ""),
+                "summary": fmt.strip_html(entry.get("summary", ""), 280),
+                "age_h": _age_h(ctx, entry),
+            }
+            if publisher:
+                item["publisher"] = publisher
+            image = rss_image_url(entry, base=item["link"])
+            if image:
+                item["image"] = image
+            items.append(item)
+            kept += 1
+        ctx.log(f"feed {name}: {kept} stories")
+    return items
+
+
+def story_key(title: str) -> str:
+    """Normalise a headline so the same story from two feeds is only kept once."""
+    t = (title or "").casefold()
+    t = re.sub(r"\s+", " ", t).strip()
+    t = re.sub(r"[^a-z0-9\s]+", "", t)
+    return t
+
+
 def _age_h(ctx, entry):
     t = entry.get("published_parsed") or entry.get("updated_parsed")
     if not t:
@@ -152,6 +285,11 @@ def rank(it):
         return 1
     if _has(blob, ("school", "schools", "nursery", "nurseries")):
         return 1
+    # Routine NHS Scotland / wider Diageo sit in "also worth knowing" (rank 4);
+    # major items from those beats can still be a top story.
+    if scope != "local" and is_wider_nhs_or_diageo(it.get("title", ""), it.get("summary", ""),
+                                                   source=it.get("source", "")):
+        return 2 if is_major_nhs_diageo(it.get("title", ""), it.get("summary", "")) else 4
     if scope != "world" and _has(blob, ("nhs", "a&e", "gp", "gps", "health", "grit", "gritting",
                                         "winter", "scotrail", "train", "trains", "timetable",
                                         "bus", "buses", "bins")):
@@ -222,6 +360,8 @@ def collect_headlines(ctx):
     if not ctx.demo:
         items.extend(collect_fifetoday_news(ctx))
         items.extend(collect_metoffice(ctx))
+        items.extend(collect_nhsfife_news(ctx))
+        items.extend(collect_google_news(ctx))
     # Interleave sources so one busy feed doesn't crowd out the rest.
     by_source = {}
     for it in items:
@@ -232,6 +372,11 @@ def collect_headlines(ctx):
             if by_source[src]:
                 mixed.append(by_source[src].pop(0))
     local, fife, world = partition3(mixed)
+    # After classifying, show the original publisher on Google News items.
+    for group in (local, fife, world):
+        for it in group:
+            if it.get("publisher"):
+                it["source"] = it["publisher"]
     pool = [it for it in local + fife + world if _fresh(it)]
     dropped = len(local) + len(fife) + len(world) - len(pool)
     if dropped:
@@ -241,8 +386,8 @@ def collect_headlines(ctx):
     # Local stories first; a few Fife-wide items may appear as a short note.
     selected, seen = [], set()
     for it in pool:
-        key = it["title"].casefold()
-        if key in seen:
+        key = story_key(it["title"])
+        if not key or key in seen:
             continue
         seen.add(key)
         selected.append(it)
@@ -296,13 +441,32 @@ def _validate(ai, headlines, want):
 
 
 def _article_page(ctx, url):
-    for attempt in range(3):
-        try:
-            return ctx.get_bytes(url, timeout=20, headers=BROWSER).decode("utf-8", "replace")
-        except Exception as e:
-            ctx.log(f"article {url} failed (attempt {attempt + 1}): {e}")
-            _time.sleep(3)
+    """Fetch an article page. Google News links are unwrapped to the publisher URL first."""
+    urls = []
+    for candidate in (canonical_news_url(url or ""), url):
+        if candidate and candidate not in urls:
+            urls.append(candidate)
+    last_err = None
+    for candidate in urls:
+        for attempt in range(2):
+            try:
+                return ctx.get_bytes(candidate, timeout=20, headers=BROWSER).decode("utf-8", "replace")
+            except Exception as e:
+                last_err = e
+                ctx.log(f"article {candidate} failed (attempt {attempt + 1}): {e}")
+                if attempt == 0:
+                    _time.sleep(2)
+    if last_err:
+        ctx.log(f"article {url} failed: {last_err}")
     return None
+
+
+def _usable_detail(text, title, publisher=""):
+    """Keep a paragraph only when it says more than the headline."""
+    text = (text or "").strip()
+    if not text or is_repeat_of_title(text, title, extra=publisher) or BOILER_RE.search(text):
+        return ""
+    return text
 
 
 def _when(ctx, it, published):
@@ -339,12 +503,19 @@ def add_details(ctx, headlines, shown=None, look_at=8):
             continue
         detail, src, published = "", "", None
         it = {**it}
+        publisher = it.get("publisher") or ""
         if not ctx.demo and it.get("link"):
             page = _article_page(ctx, it["link"])
             if page:
                 art = extract(page)
                 published = art["published"]
-                detail = summarise(art["paragraphs"], it["title"], budget=_budget(it))
+                detail = _usable_detail(
+                    summarise(art["paragraphs"], it["title"], budget=_budget(it)),
+                    it["title"], publisher)
+                if not detail:
+                    detail = _usable_detail(og_description(page), it["title"], publisher)
+                    if detail:
+                        detail = summarise([detail], it["title"], budget=_budget(it)) or detail
                 src = "article" if detail else ""
                 if not it.get("image"):
                     image = og_image_url(page, base=it.get("link") or "")
@@ -353,14 +524,22 @@ def add_details(ctx, headlines, shown=None, look_at=8):
         if it.get("link") in prev:
             earlier = prev[it["link"]]
             if not detail:
-                detail, src = earlier["detail"], "previous brief (article page failed this run)"
+                prev_detail = _usable_detail(earlier["detail"], it["title"], publisher)
+                if prev_detail:
+                    detail, src = prev_detail, "previous brief (article page failed this run)"
             if not it.get("image") and earlier.get("image"):
                 it["image"] = earlier["image"]
             if not it.get("photo") and earlier.get("photo"):
                 it["photo"] = earlier["photo"]
         feed_text = (it.get("summary") or "").strip()
-        if not detail and len(feed_text) >= 40 and feed_text.casefold() != it["title"].casefold():
-            detail, src = summarise([feed_text], it["title"]) or feed_text[:220], "feed description"
+        if not detail:
+            # Google News descriptions often repeat the headline plus the publisher.
+            # Never use a duplicate; prefer no summary to showing the title twice.
+            if _usable_detail(feed_text, it["title"], publisher):
+                summarized = summarise([feed_text], it["title"])
+                detail = _usable_detail(summarized or "", it["title"], publisher)
+                if detail:
+                    src = "feed description"
         it = {**it, "detail": detail, "detail_from": src, "when": _when(ctx, it, published)}
         (with_detail if detail else without).append(it)
         if not detail:
@@ -422,6 +601,18 @@ def _finish(ctx, data):
     return data
 
 
+
+def _weather_for_page(weather):
+    """The fields the template draws: now, today, aqi. None if weather is missing."""
+    if not weather:
+        return None
+    return {
+        "now": weather.get("now") or {},
+        "today": weather.get("today") or {},
+        "aqi": weather.get("aqi") or {},
+    }
+
+
 def fetch(ctx):
     message_fields = kindle_fields(load_kindle_message(ctx))
     if ctx.mode == "refresh":
@@ -446,6 +637,7 @@ def fetch(ctx):
     if not headlines:
         return _finish(ctx, {"available": bool(weather), "date": ctx.today, "ai": False, "model": None,
                 "countdown": countdown(ctx.now.date()), "wear": what_to_wear(weather),
+                "weather": _weather_for_page(weather),
                 **_fallback([], weather, want), **message_fields})
 
     if ctx.demo:
@@ -478,6 +670,7 @@ def fetch(ctx):
         "wear": what_to_wear(weather),
         **brief,
         **message_fields,
+        "weather": _weather_for_page(weather),
     })
 
 

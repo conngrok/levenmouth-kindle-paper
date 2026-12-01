@@ -6,6 +6,7 @@ sentences that add something beyond the headline, cut at a sentence end.
 """
 from __future__ import annotations
 
+import base64
 import html as html_lib
 import json
 import re
@@ -18,7 +19,9 @@ BOILER_RE = re.compile(
     r"getty images|pic:|\| pic|click here|download the app|terms of service|privacy policy|"
     r"javascript|skip to content|bbc homepage|accessibility help|your account|"
     r"news you can trust|our services are now back online|listen to this article|"
-    r"watch:|video caption|media caption|follow bbc|^published\b",
+    r"watch:|video caption|media caption|follow bbc|^published\b|"
+    r"google news|aggregated from sources all over the world|"
+    r"comprehensive up-to-date news coverage",
     re.I,
 )
 CODEY_RE = re.compile(r"[{};=]|\bvar\b|function\s*\(|https?://")
@@ -72,6 +75,76 @@ def _ok_para(p: str) -> bool:
     return len(p) >= 40 and not BOILER_RE.search(p) and not CODEY_RE.search(p)
 
 
+
+OG_DESC_RE = re.compile(
+    r'<meta[^>]+(?:property|name)=[\'"](?:og:description|description)[\'"][^>]+content=[\'"]([^\'"]+)[\'"]',
+    re.I,
+)
+OG_DESC_RE_SWAP = re.compile(
+    r'<meta[^>]+content=[\'"]([^\'"]+)[\'"][^>]+(?:property|name)=[\'"](?:og:description|description)[\'"]',
+    re.I,
+)
+
+
+def og_description(page: str) -> str:
+    """og:description or the plain meta description, cleaned. Empty if missing."""
+    if not page:
+        return ""
+    m = OG_DESC_RE.search(page) or OG_DESC_RE_SWAP.search(page)
+    desc = _clean(m.group(1)) if m else ""
+    return "" if not desc or BOILER_RE.search(desc) else desc
+
+
+def _norm_copy(text: str) -> str:
+    t = _clean(text or "").casefold()
+    t = re.sub(r"[^a-z0-9\s]+", " ", t)
+    return re.sub(r"\s+", " ", t).strip()
+
+
+def is_repeat_of_title(text: str, title: str, extra: str = "") -> bool:
+    """True when `text` is the headline again, maybe with a publisher tacked on."""
+    body, head = _norm_copy(text), _norm_copy(title)
+    if not body or not head:
+        return not body
+    extra_n = _norm_copy(extra)
+    if extra_n and (body == extra_n or body.endswith(" " + extra_n)):
+        body = body[: len(body) - len(extra_n)].strip()
+    if body == head:
+        return True
+    if body.startswith(head):
+        rest = body[len(head):].strip()
+        # A short suffix is almost always the publication name ("The Courier").
+        if len(rest) <= 32 and len(rest.split()) <= 4:
+            return True
+    hw, bw = set(head.split()), set(body.split())
+    if hw and len(hw & bw) / len(hw) >= 0.9 and len(bw) <= len(hw) + 5:
+        return True
+    return False
+
+
+def canonical_news_url(url: str) -> str:
+    """Unwrap a Google News RSS article link to the publisher URL when encoded in it."""
+    if not url or "news.google.com" not in url:
+        return url
+    m = re.search(r"/articles/([A-Za-z0-9_\-]+)", url)
+    if not m:
+        return url
+    raw = m.group(1)
+    try:
+        data = base64.urlsafe_b64decode(raw + ("=" * (-len(raw) % 4)))
+    except (ValueError, base64.binascii.Error):
+        return url
+    found = re.findall(rb"https?://[^\x00-\x1f\x7f]+", data)
+    urls = []
+    for b in found:
+        s = b.decode("utf-8", "replace").rstrip(".,;\"'<>")
+        if "news.google.com" in s or "google.com/" in s:
+            continue
+        if s.startswith("http"):
+            urls.append(s)
+    return urls[-1] if urls else url
+
+
 def extract(page: str) -> dict:
     """{'paragraphs': [...], 'published': datetime|None} from an article page."""
     published, body = None, None
@@ -101,6 +174,10 @@ def extract(page: str) -> dict:
                 published = datetime.fromisoformat(m.group(1).replace("Z", "+00:00"))
             except ValueError:
                 pass
+    if not paras:
+        desc = og_description(page)
+        if desc:
+            paras = [desc]
     return {"paragraphs": paras, "published": published}
 
 

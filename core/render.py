@@ -82,7 +82,7 @@ def screen_vars(ctx: Context, plugin: Plugin, data: dict) -> dict:
             "date_long": ctx.now.strftime("%A, %d %B"),
             "location": ctx.cfg["location"]["name"],
         },
-        "weather": ctx.usable("weather_aqi"),
+        "weather": ctx.usable("weather_aqi") or data.get("weather"),
     }
 
 

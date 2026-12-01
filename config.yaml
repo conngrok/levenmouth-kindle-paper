@@ -30,6 +30,13 @@ feeds:
     url: "https://feeds.bbci.co.uk/news/rss.xml"
   - name: "BBC World"
     url: "https://feeds.bbci.co.uk/news/world/rss.xml"
+  # Official NHS / Diageo RSS (free, no key). NHS Fife has no RSS — the
+  # listing page is scraped in fetch.py, and Google News queries for
+  # NHS Fife, NHS Scotland and Diageo Fife are fetched there too.
+  - name: "NHS Scotland"
+    url: "https://www.nhs.scot/feed/"
+  - name: "Diageo"
+    url: "https://www.diageo.com/en/rss/press-releases"
 
 max_headlines_per_feed: 20
 

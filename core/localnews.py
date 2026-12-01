@@ -15,6 +15,7 @@ LOCAL_PLACES = [
     "Levenmouth Academy", "Aberhill", "Parkhill Primary", "Parkhill",
     "Mountfleurie", "St Agatha", "St Agatha's", "Viewforth",
     "Paxton Nursery", "Balcurvie", "Kirkland", "Wellesley",
+    "Cameron Bridge", "Cameronbridge",
 ]
 
 # Towns/areas elsewhere in Fife (or Edinburgh in the BBC East & Fife feed)
@@ -67,7 +68,7 @@ SPORT_WORDS = [
 # Soft features, even when they mention Fife or a local place.
 SOFT_WORDS = [
     "In Pictures", "memories of", "review:", "happiest place", "I volunteer",
-    "Guinness", "youth parliament", "Rotary", "Masterchef",
+    "Guinness World Record", "Guinness Book", "youth parliament", "Rotary", "Masterchef",
     "graduation", "mural", "your pictures", "debut album", "Christmas tree",
     "ivy", "autumn arrives", "name change", "Adoption Week", "conference",
     # celebrity / lifestyle (UK and world feeds)
@@ -235,6 +236,99 @@ WORLD_SOURCES = {"BBC UK", "BBC World", "BBC News"}
 SKIP_TITLE_RE = re.compile(r"^(?:Watch|Video|Listen|Live|In pictures|Quiz|Download now)\b", re.I)
 
 
+
+# NHS Fife (the board that serves Levenmouth) and Diageo sites in Leven /
+# Cameron Bridge count as local. NHS Scotland / UK and wider Diageo news
+# are handled separately so they can sit in "also worth knowing" unless major.
+NHS_FIFE_RE = re.compile(
+    r"(?<![A-Za-z])(?:NHS Fife|Fife NHS|Victoria Hospital|Queen Margaret Hospital|"
+    r"Fife (?:hospital|hospitals|A&E|health board|Health Board|health centre|"
+    r"health services|GP(?:s)?|clinic|walk-in))(?![A-Za-z])",
+    re.I,
+)
+NHS_SCOTLAND_RE = re.compile(
+    r"(?<![A-Za-z])(?:NHS Scotland|Scotland's NHS|NHS in Scotland|"
+    r"Scottish NHS|health boards? in Scotland)(?![A-Za-z])",
+    re.I,
+)
+DIAGEO_RE = re.compile(r"(?<![A-Za-z])Diageo(?![A-Za-z])", re.I)
+CAMERON_BRIDGE_RE = re.compile(r"(?<![A-Za-z])Cameron\s*Bridge(?![A-Za-z])", re.I)
+NHS_FIFE_SOURCES = {"NHS Fife", "Google News NHS Fife"}
+NHS_SCOTLAND_SOURCES = {"NHS Scotland", "Google News NHS Scotland"}
+DIAGEO_SOURCES = {"Diageo", "Google News Diageo", "Google News Diageo Fife"}
+# Company-level Diageo news (results, jobs, sites) vs product launches.
+DIAGEO_COMPANY_RE = re.compile(
+    r"(?<![A-Za-z])(?:trading statement|results|profit|loss|revenue|outlook|"
+    r"jobs?|workforce|employ\w*|staff|redundanc\w*|invest\w*|dividend|"
+    r"annual general|shareholders?|fiscal|plant|factory|"
+    r"bottling|tax|duty)(?![A-Za-z])",
+    re.I,
+)
+DIAGEO_PRODUCT_RE = re.compile(
+    r"(?<![A-Za-z])(?:limited release|limited-edition|limited edition|"
+    r"bartender|drinkware|cocktail|world class|prestige whisky|"
+    r"flavour|flavor)(?![A-Za-z])",
+    re.I,
+)
+MAJOR_NHS_DIAGEO_RE = re.compile(
+    r"(?<![A-Za-z])(?:strike|industrial action|job losses|jobs? (?:cut|cuts|axed)|"
+    r"redundanc\w*|plant clos\w*|site clos\w*|factory clos\w*|profit warning|"
+    r"cyber.?attack|visiting restrictions?|ward(?:s)? clos\w*|outbreak|"
+    r"major incident|A&E crisis|winter crisis|state of emergency)(?![A-Za-z])",
+    re.I,
+)
+
+
+def is_nhs_fife(*parts: str, source: str = "") -> bool:
+    return source in NHS_FIFE_SOURCES or bool(NHS_FIFE_RE.search(_blob(*parts)))
+
+
+def is_diageo_fife(*parts: str, source: str = "") -> bool:
+    blob = _blob(*parts)
+    if not (DIAGEO_RE.search(blob) or source in DIAGEO_SOURCES or CAMERON_BRIDGE_RE.search(blob)):
+        return False
+    return bool(is_local(*parts) or FIFE_RE.search(blob) or CAMERON_BRIDGE_RE.search(blob))
+
+
+def is_major_nhs_diageo(*parts: str) -> bool:
+    return bool(MAJOR_NHS_DIAGEO_RE.search(_blob(*parts)))
+
+
+def is_wider_nhs_or_diageo(*parts: str, source: str = "") -> bool:
+    """NHS Scotland / wider Diageo, not NHS Fife or Diageo Fife sites."""
+    if is_nhs_fife(*parts, source=source) or is_diageo_fife(*parts, source=source):
+        return False
+    blob = _blob(*parts)
+    return bool(
+        source in NHS_SCOTLAND_SOURCES
+        or source in DIAGEO_SOURCES
+        or NHS_SCOTLAND_RE.search(blob)
+        or DIAGEO_RE.search(blob)
+    )
+
+
+def classify_nhs_diageo(title: str = "", summary: str = "", source: str = "") -> str | None:
+    """Special NHS / Diageo scope, or None to fall through to the usual rules."""
+    body = (title, summary)
+    blob = _blob(*body)
+    src = source or ""
+    if is_nhs_fife(*body, source=src) or is_diageo_fife(*body, source=src):
+        return "local"
+    # Dedicated sources only: do not change how BBC UK / Scotland / World
+    # already classify Scotland's NHS (that stays 'world' when it affects Fife).
+    if src in NHS_SCOTLAND_SOURCES:
+        return "world" if is_major_nhs_diageo(*body) else "fife"
+    if src in DIAGEO_SOURCES:
+        if is_major_nhs_diageo(*body):
+            return "world"
+        if DIAGEO_PRODUCT_RE.search(blob) and not is_major_nhs_diageo(*body):
+            return None
+        if DIAGEO_COMPANY_RE.search(blob) or src.startswith("Google News"):
+            return "fife"
+        return None
+    return None
+
+
 def classify_world(title: str = "", summary: str = "") -> str:
     """'world' if a UK/world story would affect someone in Fife or is genuinely major, else 'drop'."""
     body = (title, summary)
@@ -273,6 +367,10 @@ def classify(title: str = "", summary: str = "", source: str = "") -> str:
         if FIFE_RE.search(blob) or SCOTLAND_RE.search(blob) or is_fife_wide(*body) \
                 or source in ("Fife Council", "Fife Today"):
             return "fife"
+    # NHS Fife and Diageo Fife sites are local even in a national feed or a soft feature.
+    special = classify_nhs_diageo(title, summary, source)
+    if special:
+        return special
     if source in WORLD_SOURCES:
         if FIFE_RE.search(blob) or is_local(*body):
             pass  # a national story naming Fife goes through the Fife rules below

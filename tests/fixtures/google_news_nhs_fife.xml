@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/">
+  <channel>
+    <title>"NHS Fife" - Google News</title>
+    <item>
+      <title>Fife hospital wards introduce visiting restrictions after Covid and flu outbreaks - The Courier</title>
+      <link>https://news.google.com/rss/articles/example1</link>
+      <pubDate>Mon, 30 Nov 2026 17:30:00 GMT</pubDate>
+      <source url="https://www.thecourier.co.uk">The Courier</source>
+      <description>Fife hospital wards introduce visiting restrictions after Covid and flu outbreaks &amp;nbsp;&amp;nbsp; The Courier</description>
+    </item>
+    <item>
+      <title>Diageo to expand bottling at Cameron Bridge - Fife Today</title>
+      <link>https://news.google.com/rss/articles/example2</link>
+      <pubDate>Tue, 01 Dec 2026 07:00:00 GMT</pubDate>
+      <source url="https://www.fifetoday.co.uk">Fife Today</source>
+    </item>
+  </channel>
+</rss>
