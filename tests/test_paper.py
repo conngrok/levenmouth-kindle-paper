@@ -8,8 +8,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from core.article import extract, summarise
 from core.clothing import what_to_wear
 from core.holidays import countdown, easter, next_holiday
-from core.localnews import classify
-from plugins.morning_brief.fetch import _fresh, _google_news_title, add_details, rank, story_key
+from core.localnews import classify, is_big_event, is_school_incident, is_trusted_source
+from plugins.morning_brief.fetch import (
+    _carried_big, _fresh, _google_news_title, _when, add_details,
+    arrange_headlines, collect_stv_east, rank, story_key,
+)
 
 
 def _it(title, source, summary="", age_h=None):
@@ -624,6 +627,197 @@ def test_publish_script_builds_from_committed_main():
     assert "origin/main" in script
     assert "dirty working tree" in script.lower() or "Never builds from the dirty" in script
 
+
+
+def test_trusted_source_allowlist():
+    """Only reputable newsrooms and official sources are kept, including NHS/Diageo."""
+    for source, publisher, link in (
+        ("BBC UK", "", "https://www.bbc.co.uk/news/uk-123"),
+        ("STV News", "", "https://news.stv.tv/east-central/example"),
+        ("The Courier", "", "https://www.thecourier.co.uk/fp/news/123"),
+        ("Fife Today", "", ""),
+        ("Fife Free Press", "", ""),
+        ("The Scotsman", "", ""),
+        ("The Herald", "", ""),
+        ("Daily Record", "", ""),
+        ("PA Media", "", ""),
+        ("Sky News", "", ""),
+        ("ITV News", "", ""),
+        ("NHS Fife", "", "https://www.nhsfife.org/news-updates/latest-news/example/"),
+        ("NHS Highland", "", ""),
+        ("Fife Council", "", "https://www.fife.gov.uk/news/example"),
+        ("Police Scotland", "", "https://www.scotland.police.uk/what-s-happening/news/"),
+        ("Diageo", "", "https://www.diageo.com/en/news-and-media/press-releases/example"),
+        ("Met Office", "", "https://www.metoffice.gov.uk/weather/warnings"),
+        ("", "", "https://www.gov.scot/news/example/"),
+        ("", "", "https://www.gov.uk/government/news/example"),
+        # Google News is allowed only when the real publisher is trusted.
+        ("Google News NHS Fife", "The Courier", "https://news.google.com/rss/articles/abc"),
+        ("Google News Diageo Fife", "Fife Today", "https://news.google.com/rss/articles/def"),
+        ("Google News NHS Scotland", "BBC News", ""),
+        ("Central Fife Times", "", ""),
+        ("Dunfermline Press", "", ""),
+    ):
+        assert is_trusted_source(source, publisher, link), (source, publisher, link)
+
+    for source, publisher, link in (
+        ("Google News NHS Fife", "", "https://news.google.com/rss/articles/abc"),
+        ("Google News NHS Fife", "Random Health Blog", "https://random-health-blog.example/nhs"),
+        ("Google News Diageo Fife", "Whisky Fan Substack", "https://whiskyfan.substack.com/p/diageo"),
+        ("Google News Fife", "The Onion", ""),
+        ("Google News Fife", "The Daily Mash", ""),
+        ("Facebook", "", "https://www.facebook.com/post/1"),
+        ("Twitter", "", ""),
+        ("MSN", "", "https://www.msn.com/en-gb/news/example"),
+        ("Yahoo News", "", ""),
+        ("Joe Bloggs Newsletter", "", "https://joebloggs.example/fife"),
+        ("Medium", "Someone on Medium", "https://medium.com/@someone/nhs-fife"),
+        # A trusted-looking name on a social/blog URL is still dropped.
+        ("BBC News", "", "https://www.facebook.com/permalink.php?story=1"),
+    ):
+        assert not is_trusted_source(source, publisher, link), (source, publisher, link)
+
+
+
+def test_date_window_today_only_for_normal_stories():
+    """Routine local / Fife stories do not sit into the next day or two."""
+    mural = _it("Funding completes mural at Victoria Hospital to ease surgery journey for youngsters",
+                "Fife Today", age_h=66)
+    assert mural["scope"] == "local"
+    assert not is_big_event(mural["title"])
+    assert not _fresh(mural)
+    a92_today = _it("Overnight work starts on stretch of A92 from this weekend", "Fife Today", age_h=1)
+    assert a92_today["scope"] == "fife" and _fresh(a92_today)
+    a92_old = _it("Overnight work starts on stretch of A92 from this weekend", "Fife Today", age_h=80)
+    assert not is_big_event(a92_old["title"]) and not _fresh(a92_old)
+    # Last evening's routine news can still appear in the morning edition.
+    evening = _it("Motorists in Fife hit with 21,000 parking tickets", "Fife Today",
+                  summary="Fife Council issued the tickets", age_h=16)
+    assert _fresh(evening)
+
+
+def test_date_window_big_events_carry_a_few_days():
+    """A big event from a few days ago, like the Levenmouth Academy weapon story, stays."""
+    title = "Two youths charged after offensive weapon found at Levenmouth Academy in Fife"
+    weapon = _it(title, "STV News", age_h=24 * 4 + 10)  # about 4 days
+    assert is_school_incident(title)
+    assert is_big_event(title, source="STV News")
+    assert weapon["scope"] == "local"
+    assert _fresh(weapon)
+    assert _carried_big(weapon)
+    # Same story after a week is no longer kept.
+    assert not _fresh(_it(title, "STV News", age_h=24 * 8))
+    # A 50-hour-old school threat is still a top-rank big event (existing rule).
+    threat = _it("Statement after threatening messages sent to a number of schools in Scotland",
+                 "Fife Council", age_h=50)
+    assert _fresh(threat) and rank(threat) == 0 and _carried_big(threat)
+
+
+def test_carried_story_shows_weekday_date():
+    """Carried-over stories show the date they happened, e.g. Fri 27 Nov."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    from liquid import Environment
+
+    london = ZoneInfo("Europe/London")
+
+    class Ctx:
+        now = datetime(2026, 12, 1, 12, 0, tzinfo=london)
+        tz = london
+
+    weapon = _it("Two youths charged after offensive weapon found at Levenmouth Academy in Fife",
+                 "STV News", age_h=106)  # ~14:00 on Fri 27 Nov
+    weapon["when"] = _when(Ctx(), weapon, None)
+    assert weapon["when"] == "Fri 27 Nov"
+
+    published = datetime(2026, 11, 27, 14, 5, 26, tzinfo=london)
+    assert _when(Ctx(), {"age_h": None}, published) == "Fri 27 Nov"
+
+    tmpl = (Path(__file__).resolve().parents[1] / "plugins/morning_brief/template.liquid").read_text(encoding="utf-8")
+    env = Environment()
+    with_detail = env.from_string(tmpl).render(**_brief_vars(stories=[{
+        "title": weapon["title"],
+        "source": "STV News",
+        "when": "Fri 27 Nov",
+        "detail": "Police were called to Levenmouth Academy in Buckhaven on Thursday afternoon.",
+        "photo": "",
+    }]))
+    assert "Fri 27 Nov" in with_detail
+    without = env.from_string(tmpl).render(**_brief_vars(stories=[{
+        "title": weapon["title"],
+        "source": "STV News",
+        "when": "Fri 27 Nov",
+        "detail": "",
+        "photo": "",
+    }]))
+    assert "Fri 27 Nov" in without
+    notes = env.from_string(tmpl).render(**_brief_vars(fife_notes=[{
+        "title": weapon["title"],
+        "when": "Fri 27 Nov",
+    }]))
+    assert "Fri 27 Nov" in notes
+
+
+def test_arrange_keeps_short_slot_for_older_big_event():
+    today = [
+        _it("Met Office issues amber weather warning as heavy rain could bring floods to parts of UK",
+            "BBC UK", age_h=3),
+        _it("Overnight work starts on stretch of A92 from this weekend", "Fife Today", age_h=2),
+        _it("Fife hospital wards introduce visiting restrictions after Covid and flu outbreaks",
+            "The Courier", age_h=8),
+        _it("Motorists in Fife hit with 21,000 parking tickets", "Fife Today",
+            summary="Fife Council issued the tickets", age_h=5),
+    ]
+    weapon = _it("Two youths charged after offensive weapon found at Levenmouth Academy in Fife",
+                 "STV News", age_h=94)
+    arranged = arrange_headlines(today + [weapon], shown=4)
+    titles = [it["title"] for it in arranged[:4]]
+    assert weapon["title"] in titles
+    assert titles[-1] == weapon["title"]
+    # Today's stories still lead.
+    assert titles[0] != weapon["title"]
+
+
+def test_stv_east_listing_keeps_levenmouth_weapon_story():
+    """The STV East listing (free, no key) still has the school weapon story after a few days."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    from plugins.morning_brief.fetch import _fill_missing_ages, _when
+
+    listing = (FIX / "stv_east_central.html").read_bytes()
+    article = (FIX / "stv_weapon_article.html").read_bytes()
+    london = ZoneInfo("Europe/London")
+
+    class Ctx:
+        demo = False
+        tz = london
+        now = datetime(2026, 12, 1, 12, 4, tzinfo=london)
+
+        def log(self, *parts):
+            pass
+
+        def previous_json(self, rel):
+            return None
+
+        def get_bytes(self, url, timeout=20, headers=None):
+            if "section/east-central" in url:
+                return listing
+            if "offensive-weapon" in url:
+                return article
+            raise RuntimeError(f"unexpected url {url}")
+
+    items = collect_stv_east(Ctx())
+    weapon = next((it for it in items if "weapon" in it["title"].casefold()), None)
+    assert weapon is not None
+    assert "Levenmouth Academy" in weapon["title"]
+    assert classify(weapon["title"], weapon["summary"], weapon["source"]) == "local"
+    assert is_school_incident(weapon["title"], weapon["summary"])
+    _fill_missing_ages(Ctx(), [weapon])
+    assert weapon["age_h"] is not None
+    # ~14:05 on Fri 27 Nov, from Tuesday 1 Dec 12:04, is about 94 hours.
+    assert 90 <= weapon["age_h"] <= 100
+    assert _fresh(weapon) and _carried_big({**weapon, "scope": "local"})
+    assert _when(Ctx(), weapon, None) == "Fri 27 Nov"
 
 
 

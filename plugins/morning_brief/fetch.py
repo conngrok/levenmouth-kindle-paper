@@ -26,8 +26,8 @@ from core.feed import write_feed
 from core.kindle_message import kindle_fields, load_kindle_message
 from core.story_photos import attach_story_photos, og_image_url, rss_image_url
 from core.localnews import (
-    is_diageo_fife, is_local, is_major_nhs_diageo, is_nhs_fife,
-    is_school_incident, is_wider_nhs_or_diageo, partition3,
+    classify, is_big_event, is_diageo_fife, is_local, is_major_nhs_diageo, is_nhs_fife,
+    is_school_incident, is_trusted_source, is_wider_nhs_or_diageo, partition3,
 )
 
 SYSTEM = (
@@ -49,6 +49,8 @@ BROWSER = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KH
 FT_IDS_PER_DAY = 2000
 METOFFICE_FIFE = "https://www.metoffice.gov.uk/public/data/PWSCache/WarningsRSS/Region/ta"
 NHS_FIFE_NEWS_URL = "https://www.nhsfife.org/news-updates/latest-news/"
+# STV has no working East Central RSS; the public listing keeps stories for several days.
+STV_EAST_URL = "https://news.stv.tv/section/east-central"
 # Free Google News RSS (no key). Fetched gently and skipped on 429/503.
 GOOGLE_NEWS_FEEDS = [
     ("Google News NHS Fife",
@@ -57,6 +59,8 @@ GOOGLE_NEWS_FEEDS = [
      "https://news.google.com/rss/search?q=%22NHS+Scotland%22+OR+%22Scotland%27s+NHS%22&hl=en-GB&gl=GB&ceid=GB:en"),
     ("Google News Diageo Fife",
      "https://news.google.com/rss/search?q=Diageo+(Leven+OR+%22Cameron+Bridge%22+OR+Fife)&hl=en-GB&gl=GB&ceid=GB:en"),
+    ("Google News Fife",
+     "https://news.google.com/rss/search?q=%22Levenmouth+Academy%22+OR+Levenmouth+OR+Methil+OR+Buckhaven+OR+%22Fife+school%22&hl=en-GB&gl=GB&ceid=GB:en"),
 ]
 
 
@@ -172,6 +176,51 @@ def collect_nhsfife_news(ctx):
     return items
 
 
+def collect_stv_east(ctx):
+    """STV Edinburgh & East listing. No working RSS; this page still has stories
+    from the last few days, including local school incidents Fife Today has dropped."""
+    items, seen = [], set()
+    try:
+        html = ctx.get_bytes(STV_EAST_URL, timeout=20, headers=BROWSER).decode("utf-8", "replace")
+    except Exception as e:
+        ctx.log(f"STV East listing failed: {e}")
+        return _carry_over(ctx, "STV News")
+    for block in re.split(r'<section class="excerpt', html)[1:]:
+        href_m = re.search(r'href="?(https://news\.stv\.tv/east-central/[^"\s>]+)', block)
+        title_m = re.search(r'<h2 class="headline[^"]*">([^<]+)</h2>', block)
+        if not href_m or not title_m:
+            continue
+        href = html_lib.unescape(href_m.group(1)).strip()
+        headline = html_lib.unescape(title_m.group(1)).strip()
+        if not href or not headline or headline in seen:
+            continue
+        alt_m = re.search(r'<img[^>]+alt="([^"]+)"', block)
+        alt = html_lib.unescape(alt_m.group(1)).strip() if alt_m else ""
+        # Listing headlines are often shortened and drop the place name, which
+        # would make classify() drop a Levenmouth school story. Prefer a title
+        # (or the URL slug) that still names the school or Fife.
+        slug = href.rstrip("/").rsplit("/", 1)[-1].replace("-", " ")
+        title = headline
+        if not (is_local(headline) or re.search(r"(?<![A-Za-z])Fife(?![A-Za-z])", headline, re.I)):
+            if alt and (is_local(alt) or re.search(r"(?<![A-Za-z])Fife(?![A-Za-z])", alt, re.I)):
+                title = alt
+        seen.add(headline)
+        item = {
+            "source": "STV News",
+            "title": title,
+            "link": href,
+            "summary": slug,
+        }
+        img_m = re.search(r'<img[^>]+src="?(https://news\.stv\.tv/wp-content/uploads/[^"\s>]+)', block)
+        if img_m:
+            item["image"] = html_lib.unescape(img_m.group(1))
+        items.append(item)
+        if len(items) >= 24:
+            break
+    ctx.log(f"STV East listing: {len(items)} stories")
+    return items
+
+
 def _google_news_title(entry):
     title = fmt.strip_html(entry.get("title", ""))
     src = ""
@@ -247,14 +296,19 @@ def _age_h(ctx, entry):
 
 WEATHER_WORDS = ("weather warning", "flood", "storm", "heavy rain", "yellow warning",
                  "amber warning", "red warning", "travel warning", "snow", "ice warning")
-# Older than this and a story is dropped: warnings go stale fast, UK/world news is daily.
-MAX_AGE_H = {"weather": 48, "world": 48, "school_incident": 24 * 21, "other": 24 * 10}
+# Normal stories are today-only (30h so a morning edition still has last evening).
+# Big events sit for a couple of days; 5 days covers a Thursday story still showing Tuesday.
+TODAY_MAX_H = 30
+BIG_EVENT_MAX_H = 24 * 5
+MAX_AGE_H = {"weather": 48, "world": 36, "big_event": BIG_EVENT_MAX_H, "other": TODAY_MAX_H}
+SHOWN_STORIES = 4   # what fits on the 600x800 page with the weather strip and countdown
+STORY_DATE_FMT = "%a %-d %b"  # Fri 27 Nov — used especially on carried-over stories
 
 
 def _kind(it):
     blob = f"{it.get('title','')} {it.get('summary','')}".lower()
-    if is_school_incident(it.get("title", ""), it.get("summary", "")):
-        return "school_incident"
+    if is_big_event(it.get("title", ""), it.get("summary", ""), source=it.get("source", "")):
+        return "big_event"
     if any(k in blob for k in WEATHER_WORDS):
         return "weather"
     return "world" if it.get("scope") == "world" else "other"
@@ -263,6 +317,24 @@ def _kind(it):
 def _fresh(it):
     age = it.get("age_h")
     return age is None or age <= MAX_AGE_H[_kind(it)]
+
+
+def _carried_big(it):
+    """A big event from a previous day, kept on the paper for a couple of days."""
+    age = it.get("age_h")
+    return bool(age is not None and age > TODAY_MAX_H and _kind(it) == "big_event")
+
+
+def arrange_headlines(items: list[dict], shown: int = SHOWN_STORIES) -> list[dict]:
+    """Today's stories lead; one short slot is kept for an older big event."""
+    today, carried = [], []
+    for it in items:
+        (carried if _carried_big(it) else today).append(it)
+    if not carried or shown < 1:
+        return today + carried
+    head = today[: max(shown - 1, 0)]
+    extra_today = today[len(head):]
+    return head + [carried[0]] + extra_today + carried[1:]
 
 
 def _has(blob, words):
@@ -324,6 +396,35 @@ def _carry_over(ctx, source):
     return out
 
 
+def _age_from_published(ctx, published):
+    if not published:
+        return None
+    if published.tzinfo is None:
+        published = published.replace(tzinfo=ctx.tz)
+    return round((ctx.now.timestamp() - published.timestamp()) / 3600, 1)
+
+
+def _fill_missing_ages(ctx, items, limit=10):
+    """Fetch the article page for undated local/Fife stories to get a published date."""
+    n = 0
+    for it in items:
+        if it.get("age_h") is not None or not it.get("link") or n >= limit:
+            continue
+        title, summary, source = it.get("title", ""), it.get("summary", ""), it.get("source", "")
+        scope = it.get("scope") or classify(title, summary, source)
+        if scope == "drop" and not is_big_event(title, summary, source=source):
+            continue
+        try:
+            page = ctx.get_bytes(it["link"], timeout=20, headers=BROWSER).decode("utf-8", "replace")
+        except Exception as e:
+            ctx.log(f"age fetch {it['link']} failed: {e}")
+            continue
+        n += 1
+        age = _age_from_published(ctx, extract(page).get("published"))
+        if age is not None:
+            it["age_h"] = age
+
+
 def collect_headlines(ctx):
     per_feed = int(ctx.cfg.get("max_headlines_per_feed", 12))
     items = []
@@ -361,6 +462,7 @@ def collect_headlines(ctx):
         items.extend(collect_fifetoday_news(ctx))
         items.extend(collect_metoffice(ctx))
         items.extend(collect_nhsfife_news(ctx))
+        items.extend(collect_stv_east(ctx))
         items.extend(collect_google_news(ctx))
     # Interleave sources so one busy feed doesn't crowd out the rest.
     by_source = {}
@@ -372,11 +474,29 @@ def collect_headlines(ctx):
             if by_source[src]:
                 mixed.append(by_source[src].pop(0))
     local, fife, world = partition3(mixed)
-    # After classifying, show the original publisher on Google News items.
+    # After classifying, show the original publisher on Google News items,
+    # then drop anything that is not a trusted newsroom or official source.
     for group in (local, fife, world):
         for it in group:
             if it.get("publisher"):
                 it["source"] = it["publisher"]
+    kept, rejected = [], []
+    for it in local + fife + world:
+        if is_trusted_source(it.get("source", ""), it.get("publisher", ""), it.get("link", "")):
+            kept.append(it)
+        else:
+            rejected.append(it)
+    if rejected:
+        names = sorted({(it.get("publisher") or it.get("source") or "unknown") for it in rejected})
+        ctx.log(f"morning_brief: dropped {len(rejected)} stories from untrusted sources "
+                f"({', '.join(names[:8])}{'…' if len(names) > 8 else ''})")
+    local = [it for it in kept if it.get("scope") == "local"]
+    fife = [it for it in kept if it.get("scope") == "fife"]
+    world = [it for it in kept if it.get("scope") == "world"]
+    # Listing pages (STV, sometimes Fife Today) have no dates; fill them in
+    # from the article page so carried-over big events can show "Fri 27 Nov".
+    if not ctx.demo:
+        _fill_missing_ages(ctx, local + fife)
     pool = [it for it in local + fife + world if _fresh(it)]
     dropped = len(local) + len(fife) + len(world) - len(pool)
     if dropped:
@@ -391,8 +511,11 @@ def collect_headlines(ctx):
             continue
         seen.add(key)
         selected.append(it)
+    selected = arrange_headlines(selected)
     for i, it in enumerate(selected, 1):
         it["id"] = f"s{i}"
+        if not it.get("when"):
+            it["when"] = _when(ctx, it, None)
     return selected
 
 
@@ -471,9 +594,9 @@ def _usable_detail(text, title, publisher=""):
 
 def _when(ctx, it, published):
     if published:
-        return published.astimezone(ctx.now.tzinfo).strftime("%-d %b")
+        return published.astimezone(ctx.now.tzinfo).strftime(STORY_DATE_FMT)
     if it.get("age_h") is not None:
-        return datetime.fromtimestamp(ctx.now.timestamp() - it["age_h"] * 3600, ctx.now.tzinfo).strftime("%-d %b")
+        return datetime.fromtimestamp(ctx.now.timestamp() - it["age_h"] * 3600, ctx.now.tzinfo).strftime(STORY_DATE_FMT)
     return ""
 
 
@@ -549,7 +672,23 @@ def add_details(ctx, headlines, shown=None, look_at=8):
     return with_detail + without
 
 
-SHOWN_STORIES = 4   # what fits on the 600x800 page with the weather strip and countdown
+def _ensure_carried_big_event(brief, headlines, shown=SHOWN_STORIES):
+    """If a big event from the last few days was squeezed out, give it a short slot."""
+    stories = list(brief.get("stories") or [])
+    if any(_carried_big(s) for s in stories):
+        return brief
+    used = {s.get("id") for s in stories}
+    carried = next((h for h in headlines if _carried_big(h) and h.get("id") not in used), None)
+    if not carried:
+        return brief
+    if "why" not in carried:
+        carried = {**carried, "why": (carried.get("detail") or carried.get("summary") or "")[:200]}
+    if len(stories) >= shown:
+        stories = stories[: shown - 1] + [carried]
+    else:
+        stories.append(carried)
+    notes = [n for n in (brief.get("fife_notes") or []) if n.get("id") != carried.get("id")]
+    return {**brief, "stories": stories, "fife_notes": notes}
 
 
 def _fallback(headlines, weather, want):
@@ -655,6 +794,7 @@ def fetch(ctx):
     if "fife_notes" not in brief:
         used_ids = {s.get("id") for s in brief.get("stories") or []}
         brief["fife_notes"] = [h for h in headlines if h.get("scope") == "fife" and h.get("id") not in used_ids][:2]
+    brief = _ensure_carried_big_event(brief, headlines)
     return _finish(ctx, {
         "available": True,
         "date": ctx.today,

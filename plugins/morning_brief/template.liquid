@@ -36,7 +36,7 @@
           <div class="grow">
             <span class="title title--small clamp-2" style="font-size:18px;line-height:1.2">{{ s.title }}</span>
             {% if s.detail != blank %}<span class="description clamp-4" style="font-size:14px;line-height:1.25;color:#000;margin-top:2px"><b style="font-weight:600">{{ s.source }}{% if s.when != blank %}, {{ s.when }}{% endif %}:</b> {{ s.detail }}</span>
-            {% else %}<span class="description clamp-1" style="font-size:14px">{{ s.source }}</span>{% endif %}
+            {% else %}<span class="description clamp-1" style="font-size:14px">{{ s.source }}{% if s.when != blank %} · {{ s.when }}{% endif %}</span>{% endif %}
           </div>
         </div>
       </div>
@@ -47,7 +47,7 @@
     <div data-fit-item>
       <span class="label">Also worth knowing</span>
       {% for n in fife_notes limit: 2 %}
-      <span class="description clamp-2" style="font-size:15px">{{ n.title }}</span>
+      <span class="description clamp-2" style="font-size:15px">{{ n.title }}{% if n.when != blank %} ({{ n.when }}){% endif %}</span>
       {% endfor %}
     </div>
     {% endif %}

@@ -13,10 +13,17 @@ location:
   latitude: 56.195
   longitude: -3.000
 
-# Public RSS only. Headlines are filtered to Levenmouth and Fife-wide items
-# that could affect the area. BBC UK and World stories are kept only if they
-# would change daily life in Fife (bills, benefits, NHS Scotland, travel, new
-# laws) or are genuinely major (core/localnews.py classify_world).
+# Public RSS only, plus a few public listing pages (Fife Today news, NHS Fife,
+# STV Edinburgh & East) and free Google News queries. Headlines are filtered
+# to Levenmouth and Fife-wide items that could affect the area, and only from
+# trusted newsrooms or official sources (BBC, STV, The Courier, Fife Today,
+# Fife Council, NHS, Police Scotland, Diageo, gov.uk/gov.scot, and similar).
+# Google News items are kept only when the real publisher is on that list.
+# Normal stories are today-only; big events (school incidents, major NHS /
+# Diageo news) stay for a couple of days and show the date they happened
+# (e.g. Fri 27 Nov). BBC UK and World stories are kept only if they would
+# change daily life in Fife (bills, benefits, NHS Scotland, travel, new laws)
+# or are genuinely major (core/localnews.py classify_world).
 feeds:
   - name: "BBC Edinburgh East & Fife"
     url: "https://feeds.bbci.co.uk/news/scotland/edinburgh_east_and_fife/rss.xml"

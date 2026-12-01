@@ -6,6 +6,7 @@ Does not scrape login-only pages and does not try to identify children.
 from __future__ import annotations
 
 import re
+from urllib.parse import urlparse
 
 # Places around Methil/Leven and the Levenmouth area.
 LOCAL_PLACES = [
@@ -183,6 +184,17 @@ SCOTLAND_RE = re.compile(r"(?<![A-Za-z])(?:Scotland|Scottish|across the UK|UK-wi
 def is_school_incident(*parts: str) -> bool:
     blob = _blob(*parts)
     return bool(SCHOOL_RE.search(blob) and SCHOOL_INCIDENT_RE.search(blob))
+
+
+def is_big_event(*parts: str, source: str = "") -> bool:
+    """Stories that should stay on the paper for a couple of days, not just today.
+
+    School incidents (threats, weapons, lockdowns) and major NHS / Diageo news.
+    Routine local stories are not on this list.
+    """
+    if is_school_incident(*parts):
+        return True
+    return is_major_nhs_diageo(*parts)
 
 
 # ---- UK and world stories (BBC UK / World feeds, and BBC Scotland items with no Fife link)
@@ -434,3 +446,177 @@ def partition(items: list[dict]) -> tuple[list[dict], list[dict]]:
         elif scope == "fife":
             fife.append(it)
     return local, fife
+
+
+# Reputable newsrooms and official sources only. Google News items are judged
+# by their real publisher, not by the Google News feed name.
+TRUSTED_PUBLISHERS = (
+    "bbc", "bbc news", "bbc scotland", "bbc uk", "bbc world",
+    "bbc edinburgh east and fife", "bbc edinburgh east fife",
+    "stv", "stv news",
+    "the courier", "dundee courier",
+    "fife today",
+    "fife free press",
+    "the scotsman", "scotsman",
+    "the herald", "herald scotland", "sunday herald",
+    "daily record", "sunday mail",
+    "pa", "pa media", "pa news", "press association",
+    "sky news",
+    "itv", "itv news",
+    "nhs", "nhs fife", "nhs scotland", "nhs inform",
+    "fife council",
+    "police scotland",
+    "diageo",
+    "met office",
+    "scottish government",
+    "gov uk", "gov scot",
+    "uk government",
+    "scotrail",
+    "scottish water",
+    "sepa",
+    "the guardian", "guardian",
+    "the times", "the sunday times",
+    "the telegraph", "daily telegraph", "sunday telegraph",
+    "the independent", "independent",
+    "reuters",
+    "associated press", "ap news", "ap",
+    "afp", "agence france presse",
+    "channel 4", "channel 4 news",
+    "the national",
+    "dunfermline press",
+    "central fife times",
+    "east fife mail",
+    "glenrothes gazette",
+    "fife herald",
+    "evening telegraph",
+    "the press and journal", "press and journal",
+    "daily mirror",
+    "metro",
+    "financial times",
+    "scottish parliament",
+    "holyrood",
+)
+TRUSTED_DOMAINS = (
+    "bbc.co.uk", "bbc.com",
+    "stv.tv",
+    "thecourier.co.uk",
+    "fifetoday.co.uk",
+    "fifefreepress.co.uk",
+    "scotsman.com",
+    "heraldscotland.com",
+    "dailyrecord.co.uk",
+    "pa.media", "pressassociation.com",
+    "news.sky.com", "sky.com", "skynews.com",
+    "itv.com",
+    "nhsfife.org", "nhs.scot", "nhsinform.scot",
+    "fife.gov.uk",
+    "scotland.police.uk",
+    "diageo.com",
+    "gov.uk", "gov.scot",
+    "metoffice.gov.uk",
+    "theguardian.com",
+    "thetimes.co.uk", "thetimes.com",
+    "telegraph.co.uk",
+    "independent.co.uk",
+    "reuters.com",
+    "apnews.com",
+    "channel4.com",
+    "thenational.scot",
+    "dunfermlinepress.com",
+    "centralfifetimes.com",
+    "scotrail.co.uk",
+    "scottishwater.co.uk",
+    "sepa.org.uk",
+    "ft.com",
+    "mirror.co.uk",
+    "metro.co.uk",
+    "pressandjournal.co.uk",
+    "eveningtelegraph.co.uk",
+    "parliament.scot",
+    "holyrood.com",
+)
+# Blogs, social media, aggregators and satire — never kept, even if a name looks close.
+BLOCKED_PUBLISHERS = (
+    "the onion", "daily mash", "newsthump", "news thump",
+    "waterford whispers", "the beaverton", "rochdale herald",
+    "the pion", "weekly world news", "the daily bonnet",
+    "facebook", "instagram", "twitter", "tiktok", "reddit",
+    "youtube", "medium", "blogspot", "wordpress", "tumblr",
+    "substack", "newsnow", "ground news", "flipboard", "newsbreak",
+    "apple news", "google news", "yahoo", "msn",
+    "wikipedia", "quora", "rumble", "telegram", "linkedin",
+    "truth social", "patreon", "threads", "bluesky",
+)
+BLOCKED_DOMAINS = (
+    "facebook.com", "instagram.com", "twitter.com", "x.com",
+    "tiktok.com", "reddit.com", "youtube.com", "youtu.be",
+    "medium.com", "blogspot.com", "wordpress.com", "tumblr.com",
+    "substack.com", "newsnow.co.uk", "ground.news", "flipboard.com",
+    "newsbreak.com", "msn.com", "yahoo.com", "news.yahoo.com",
+    "wikipedia.org", "quora.com", "theonion.com", "thedailymash.co.uk",
+    "newsthump.com", "waterfordwhispersnews.com", "thebeaverton.com",
+)
+# Google News article links are wrappers; they are not a publisher. Never use
+# them to trust or reject a story — the real publisher name decides.
+GOOGLE_WRAPPER_DOMAINS = ("news.google.com", "google.com")
+
+
+def _norm_source_name(s: str) -> str:
+    s = (s or "").casefold()
+    s = s.replace("&", " and ")
+    s = re.sub(r"[^a-z0-9]+", " ", s)
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def _host(link: str) -> str:
+    if not link:
+        return ""
+    try:
+        host = (urlparse(link).hostname or "").casefold()
+    except ValueError:
+        return ""
+    if host.startswith("www."):
+        host = host[4:]
+    return host
+
+
+def _domain_matches(host: str, domains: tuple[str, ...]) -> bool:
+    return bool(host) and any(host == d or host.endswith("." + d) for d in domains)
+
+
+def _name_matches(name: str, phrases: tuple[str, ...]) -> bool:
+    n = _norm_source_name(name)
+    if not n:
+        return False
+    for phrase in phrases:
+        if len(phrase) <= 3:
+            if n == phrase or n.startswith(phrase + " "):
+                return True
+        elif n == phrase or n.startswith(phrase + " ") or n.endswith(" " + phrase) or f" {phrase} " in f" {n} ":
+            return True
+    return False
+
+
+def is_trusted_source(source: str = "", publisher: str = "", link: str = "") -> bool:
+    """True only for a reputable newsroom or official body.
+
+    Google News items must name a real publisher; the feed name alone is not enough.
+    Unknown publishers, blogs, social media, aggregators and satire are dropped.
+    """
+    src = (source or "").strip()
+    pub = (publisher or "").strip()
+    if src.casefold().startswith("google news"):
+        if not pub:
+            return False
+        name = pub
+    else:
+        name = pub or src
+    host = _host(link)
+    wrapper = _domain_matches(host, GOOGLE_WRAPPER_DOMAINS)
+    if _name_matches(name, BLOCKED_PUBLISHERS):
+        return False
+    if host and not wrapper and _domain_matches(host, BLOCKED_DOMAINS):
+        return False
+    return _name_matches(name, TRUSTED_PUBLISHERS) or (
+        (not wrapper) and _domain_matches(host, TRUSTED_DOMAINS)
+    )
