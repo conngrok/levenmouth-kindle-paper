@@ -19,8 +19,10 @@ import calendar
 import time as _time
 
 from core import fmt, llm
+from core.fmt import attach_paper_weather_icon
 from core.article import BOILER_RE, canonical_news_url, extract, is_repeat_of_title, og_description, summarise
 from core.clothing import what_to_wear
+from core.countdowns import fields as countdown_fields
 from core.holidays import countdown
 from core.feed import write_feed
 from core.kindle_message import kindle_fields, load_kindle_message
@@ -742,14 +744,14 @@ def _finish(ctx, data):
 
 
 def _weather_for_page(weather):
-    """The fields the template draws: now, today, aqi. None if weather is missing."""
+    """The fields the template draws: now, today, aqi, and a paper weather icon."""
     if not weather:
         return None
-    return {
+    return attach_paper_weather_icon({
         "now": weather.get("now") or {},
         "today": weather.get("today") or {},
         "aqi": weather.get("aqi") or {},
-    }
+    })
 
 
 def fetch(ctx):
@@ -777,6 +779,7 @@ def fetch(ctx):
         return _finish(ctx, {"available": bool(weather), "date": ctx.today, "ai": False, "model": None,
                 "countdown": countdown(ctx.now.date()), "wear": what_to_wear(weather),
                 "weather": _weather_for_page(weather),
+                **countdown_fields(ctx),
                 **_fallback([], weather, want), **message_fields})
 
     if ctx.demo:
@@ -808,6 +811,7 @@ def fetch(ctx):
         "countdown": countdown(ctx.now.date()),
         "date_short": ctx.now.strftime("%a %-d %b"),
         "wear": what_to_wear(weather),
+        **countdown_fields(ctx),
         **brief,
         **message_fields,
         "weather": _weather_for_page(weather),

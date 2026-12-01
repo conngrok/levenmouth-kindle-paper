@@ -70,3 +70,13 @@ screen:
   refresh_seconds: 1800
 
 feed_history: 7
+
+# Personal countdowns shown on the paper and merged with countdowns.json
+# from conngrok/fife-notes-data (zero Grok usage). Yearly items roll over
+# the day after they happen.
+countdowns:
+  - title: "Maeve's birthday"
+    date: "2026-12-14"
+    repeat: yearly
+  - title: "Spog's due date"
+    date: "2027-04-13"

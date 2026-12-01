@@ -61,3 +61,41 @@ html, body { width: var(--w); height: var(--h); background: var(--paper); color:
 .title_bar--pill { margin: 0 12px 12px; height: 52px; border-top: 0; border-radius: 10px; background: #e6e6e6; padding: 0 16px; }
 .title_bar--pill .title { font-size: 19px; font-weight: 600; text-transform: none; letter-spacing: 0; }
 .title_bar--pill .instance { font-size: 18px; font-weight: 600; color: #000; }
+
+/* Levenmouth paper: softer, less boxy, still crisp on 16-grey e-ink. */
+.layout--paper { gap: 10px; padding: 14px 16px 8px; }
+.paper-masthead { flex: none; text-align: center; padding: 0 0 1px; }
+.paper-masthead-row { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center;
+  column-gap: 8px; min-height: 26px; }
+.paper-date { justify-self: start; text-align: left; font-size: 13px; font-weight: 700;
+  letter-spacing: .1em; text-transform: uppercase; white-space: nowrap; }
+.paper-date--balance { visibility: hidden; pointer-events: none; user-select: none; }
+.paper-name { justify-self: center; font-family: "Inter Display", Inter, sans-serif; font-size: 21px; font-weight: 700;
+  letter-spacing: .16em; text-transform: uppercase; line-height: 1.15; padding: 3px 0 2px; }
+.paper-rule { display: flex; align-items: center; gap: 7px; height: 7px; }
+.paper-rule::before, .paper-rule::after { content: ""; flex: 1; height: 3px;
+  border-top: 1px solid var(--ink); border-bottom: 1px solid var(--ink); }
+.paper-diamond { width: 6px; height: 6px; flex: none; background: var(--ink); transform: rotate(45deg); }
+.paper-note { border: 2px solid var(--ink); border-radius: 14px; padding: 8px 12px 7px; }
+.paper-note .label { margin-bottom: 3px; font-variant: small-caps; letter-spacing: .14em; }
+.paper-countdowns { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.layout--paper .paper-countdowns .label { display: inline-block; }
+.layout--paper .label--inverted { border-radius: 999px; padding: 3px 8px; font-size: 12px; letter-spacing: .04em; }
+.paper-heading { display: flex; align-items: center; gap: 8px; margin: 0;
+  font-size: 13px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase;
+  font-variant: small-caps; color: var(--ink); }
+.paper-heading::before, .paper-heading::after { content: ""; flex: 1; height: 1px; background: var(--ink); }
+.layout--paper .item { align-items: flex-start; gap: 10px; }
+.layout--paper .item .meta { width: 5px; height: 18px; border-radius: 3px; background: var(--ink); }
+.layout--paper .item img { border-radius: 10px; border: 1px solid var(--ink); background: var(--paper); }
+.paper-weather { flex: none; display: flex; align-items: center; gap: 12px;
+  border: 2px solid var(--ink); border-radius: 16px; padding: 8px 12px; background: #eee; }
+.paper-weather-icon { flex: none; display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 48px; }
+.paper-weather-icon svg { display: block; }
+.paper-weather-temp { font-size: 15px; font-weight: 700; letter-spacing: -.02em; line-height: 1; }
+.paper-greeting { flex: none; text-align: center; font-size: 16px; font-weight: 500;
+  letter-spacing: .02em; line-height: 1.3; padding-top: 1px; color: var(--ink-2); }
+.title_bar--paper { height: 46px; margin: 0 14px 10px; padding: 0 16px; border-top: 0;
+  border-radius: 12px; background: #e8e8e8; }
+.title_bar--paper .title { font-size: 15px; letter-spacing: .12em; }
+.title_bar--paper .instance { font-size: 14px; color: var(--ink-2); }

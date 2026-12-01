@@ -8,6 +8,7 @@ from liquid import Environment
 from PIL import Image
 
 from .context import ROOT, Context
+from .fmt import attach_paper_weather_icon
 from .plugins import Plugin
 
 ENV = Environment()
@@ -82,7 +83,10 @@ def screen_vars(ctx: Context, plugin: Plugin, data: dict) -> dict:
             "date_long": ctx.now.strftime("%A, %d %B"),
             "location": ctx.cfg["location"]["name"],
         },
-        "weather": ctx.usable("weather_aqi") or data.get("weather"),
+        "weather": (
+            attach_paper_weather_icon(ctx.usable("weather_aqi") or data.get("weather"))
+            if plugin.name == "morning_brief" else (ctx.usable("weather_aqi") or data.get("weather"))
+        ),
     }
 
 

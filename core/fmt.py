@@ -55,9 +55,9 @@ WMO = {
     56: ("Freezing drizzle", "drizzle"), 57: ("Freezing drizzle", "drizzle"),
     61: ("Light rain", "rain"), 63: ("Rain", "rain"), 65: ("Heavy rain", "rain"),
     66: ("Freezing rain", "rain"), 67: ("Freezing rain", "rain"),
-    71: ("Light snow", "cloud"), 73: ("Snow", "cloud"), 75: ("Heavy snow", "cloud"), 77: ("Snow grains", "cloud"),
+    71: ("Light snow", "snow"), 73: ("Snow", "snow"), 75: ("Heavy snow", "snow"), 77: ("Snow grains", "snow"),
     80: ("Light showers", "rain"), 81: ("Showers", "rain"), 82: ("Violent showers", "rain"),
-    85: ("Snow showers", "cloud"), 86: ("Snow showers", "cloud"),
+    85: ("Snow showers", "snow"), 86: ("Snow showers", "snow"),
     95: ("Thunderstorm", "storm"), 96: ("Thunderstorm, hail", "storm"), 99: ("Thunderstorm, hail", "storm"),
 }
 
@@ -95,9 +95,82 @@ def icon_svg(key: str, size: int = 64) -> str:
             f'<line x1="{x}" y1="82" x2="{x - 3}" y2="90" {s}/>' for x in (34, 50, 66)),
         "rain": cloud + "".join(f'<line x1="{x}" y1="80" x2="{x - 6}" y2="96" {s}/>' for x in (36, 52, 68)),
         "storm": cloud + f'<path d="M52 74l-10 14h12l-8 12" {s}/>',
+        "snow": "".join(
+            f'<line x1="{50 - 32 * c:.1f}" y1="{50 - 32 * d:.1f}" '
+            f'x2="{50 + 32 * c:.1f}" y2="{50 + 32 * d:.1f}" {s}/>'
+            for c, d in [(0, 1), (0.866, 0.5), (0.866, -0.5)]
+        ) + "".join(
+            f'<polyline points="{50 + 20 * c + 7 * dx:.1f},{50 + 20 * d + 7 * dy:.1f} '
+            f'{50 + 20 * c:.1f},{50 + 20 * d:.1f} '
+            f'{50 + 20 * c + 7 * dx2:.1f},{50 + 20 * d + 7 * dy2:.1f}" {s}/>'
+            for c, d, (dx, dy), (dx2, dy2) in [
+                (0, 1, (-0.7, -0.7), (0.7, -0.7)),
+                (0, -1, (-0.7, 0.7), (0.7, 0.7)),
+                (0.866, 0.5, (-0.96, 0.26), (-0.26, -0.96)),
+                (-0.866, -0.5, (0.96, -0.26), (0.26, 0.96)),
+                (0.866, -0.5, (-0.96, -0.26), (-0.26, 0.96)),
+                (-0.866, 0.5, (0.96, 0.26), (0.26, -0.96)),
+            ]
+        ),
+        "flame": (
+            f'<path d="M50 12c10 20 22 34 20 54a20 20 0 1 1-40 0'
+            f'c-2-16 10-28 16-34c-2 14 6 16 4-20z" {s}/>'
+            f'<path d="M50 50c6 8 10 16 8 24a10 10 0 1 1-16 0c-1-8 4-14 8-24z" {s}/>'
+        ),
     }
     body = shapes.get(key, cloud)
     return f'<svg width="{size}" height="{size}" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">{body}</svg>'
+
+def _weather_number(value):
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def paper_weather_icon(weather: dict | None) -> str:
+    """Icon for the paper's weather strip, from the current conditions and temperature.
+
+    Storms, snow, rain and fog come first. A flame is used at 20°C or above when
+    it is not already wet or stormy; a snowflake is used when it is freezing,
+    snowing, or genuinely cold (4°C or below).
+    """
+    weather = weather or {}
+    now = weather.get("now") or weather
+    today = weather.get("today") or {}
+    label = str(now.get("label") or "").casefold()
+    temp = _weather_number(now.get("temp"))
+    feels = _weather_number(now.get("feels"))
+    rain = _weather_number(today.get("rain"))
+    if any(w in label for w in ("thunder", "storm", "lightning")):
+        return "storm"
+    if any(w in label for w in ("snow", "blizzard", "sleet", "hail", "freezing")):
+        return "snow"
+    if temp is not None and temp <= 0:
+        return "snow"
+    if any(w in label for w in ("rain", "drizzle", "shower")):
+        return "rain"
+    if any(w in label for w in ("fog", "mist", "haze")):
+        return "fog"
+    if rain is not None and rain >= 70:
+        return "rain"
+    if temp is not None and temp <= 4:
+        return "snow"
+    if feels is not None and feels <= 2 and (temp is None or temp <= 8):
+        return "snow"
+    if temp is not None and temp >= 20:
+        return "flame"
+    if any(w in label for w in ("clear", "sunny", "sun")):
+        return "sun"
+    return "cloud"
+
+
+def attach_paper_weather_icon(weather: dict | None, size: int = 54) -> dict | None:
+    """Copy of weather with paper_icon and paper_icon_svg set. None stays None."""
+    if not weather:
+        return None
+    key = paper_weather_icon(weather)
+    return {**weather, "paper_icon": key, "paper_icon_svg": icon_svg(key, size)}
 
 
 def sparkline(values: list[float], width: int = 150, height: int = 40, stroke: int = 3) -> str:

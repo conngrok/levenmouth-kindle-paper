@@ -7,6 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from core.article import extract, summarise
 from core.clothing import what_to_wear
+from core.countdowns import format_countdown, labels, merge_items, next_occurrence, upcoming
 from core.holidays import countdown, easter, next_holiday
 from core.localnews import classify, is_big_event, is_school_incident, is_trusted_source
 from plugins.morning_brief.fetch import (
@@ -100,6 +101,84 @@ def test_holiday_countdown():
 
 
 FIX = Path(__file__).resolve().parent / "fixtures"
+
+
+def test_yearly_birthday_rolls_over_and_says_today():
+    """Maeve's birthday is 14 December every year; the day after, it becomes next year."""
+    maeve = {"title": "Maeve's birthday", "date": "2026-12-14", "repeat": "yearly"}
+    assert next_occurrence(maeve, date(2026, 12, 1)) == date(2026, 12, 14)
+    assert next_occurrence(maeve, date(2026, 12, 14)) == date(2026, 12, 14)
+    assert next_occurrence(maeve, date(2026, 12, 15)) == date(2027, 12, 14)
+    assert next_occurrence(maeve, date(2027, 12, 14)) == date(2027, 12, 14)
+    assert upcoming([maeve], date(2026, 12, 1))[0]["label"] == "13 days to Maeve's birthday"
+    assert upcoming([maeve], date(2026, 12, 13))[0]["label"] == "Maeve's birthday is tomorrow"
+    assert upcoming([maeve], date(2026, 12, 14))[0]["label"] == "Today is Maeve's birthday"
+    # 15 Dec 2026 -> 14 Dec 2027 is 364 days.
+    assert upcoming([maeve], date(2026, 12, 15))[0]["days"] == 364
+    assert upcoming([maeve], date(2026, 12, 15))[0]["date"] == "2027-12-14"
+    # Leap-year safe: 29 Feb rolls to 28 Feb in a non-leap year.
+    leap = {"title": "Leap day", "date": "2024-02-29", "repeat": "yearly"}
+    assert next_occurrence(leap, date(2025, 2, 28)) == date(2025, 2, 28)
+    assert next_occurrence(leap, date(2025, 3, 1)) == date(2026, 2, 28)
+
+
+def test_one_off_due_date_and_gazette_duplicate():
+    """Spog's due date is 13 April 2027 and does not repeat; a Gazette 'BABY' entry is the same event."""
+    spog = {"title": "Spog's due date", "date": "2027-04-13"}
+    assert next_occurrence(spog, date(2026, 12, 1)) == date(2027, 4, 13)
+    assert upcoming([spog], date(2026, 12, 1))[0]["label"] == "133 days to Spog's due date"
+    assert upcoming([spog], date(2027, 4, 13))[0]["label"] == "Today is Spog's due date"
+    assert upcoming([spog], date(2027, 4, 14)) == []
+    baby = {"title": "BABY", "date": "2027-04-14", "unit": "weeks"}
+    # Config / later? merge_items: earlier group wins, so Spog (13 Apr) is kept.
+    merged = merge_items([spog], [baby, {"title": "Diageo", "date": "2026-07-27"}])
+    titles = [it["title"] for it in merged]
+    assert titles == ["Spog's due date", "Diageo"]
+    # Past one-off Diageo is not shown; Spog is.
+    shown = labels(merged, date(2026, 12, 1))
+    assert shown == ["133 days to Spog's due date"]
+
+
+def test_paper_weather_icon_choice():
+    from core.fmt import icon_svg, paper_weather_icon
+
+    def w(temp, label, rain=0, feels=None):
+        return {"now": {"temp": temp, "label": label, "feels": temp if feels is None else feels},
+                "today": {"rain": rain}}
+
+    assert paper_weather_icon(w(22, "Clear")) == "flame"
+    assert paper_weather_icon(w(20, "Mostly clear")) == "flame"
+    assert paper_weather_icon(w(19, "Clear")) == "sun"
+    assert paper_weather_icon(w(-1, "Overcast")) == "snow"
+    assert paper_weather_icon(w(3, "Cloudy")) == "snow"
+    assert paper_weather_icon(w(8, "Light snow")) == "snow"
+    assert paper_weather_icon(w(12, "Light rain")) == "rain"
+    assert paper_weather_icon(w(14, "Overcast", rain=100)) == "rain"
+    assert paper_weather_icon(w(10, "Thunderstorm")) == "storm"
+    assert paper_weather_icon(w(8, "Fog")) == "fog"
+    assert paper_weather_icon(w(9, "Mist")) == "fog"
+    assert paper_weather_icon(w(16, "Overcast", rain=10)) == "cloud"
+    # Wet or stormy weather beats a hot or cold reading.
+    assert paper_weather_icon(w(22, "Heavy rain")) == "rain"
+    assert paper_weather_icon(w(1, "Light rain")) == "rain"
+    for key in ("flame", "snow", "rain", "sun", "cloud", "storm", "fog"):
+        svg = icon_svg(key, 54)
+        assert svg.startswith("<svg") and 'stroke="#000"' in svg
+
+
+
+def test_kindle_shows_personal_countdowns_in_template():
+    from liquid import Environment
+
+    tmpl = (Path(__file__).resolve().parents[1] / "plugins/morning_brief/template.liquid").read_text(encoding="utf-8")
+    html = Environment().from_string(tmpl).render(**_brief_vars(
+        countdown="24 days to Christmas Day",
+        event_countdowns=["13 days to Maeve's birthday", "133 days to Spog's due date"],
+    ))
+    assert "24 days to Christmas Day" in html
+    assert "13 days to Maeve's birthday" in html
+    assert "133 days to Spog's due date" in html
+
 
 
 def test_school_statement_gets_article_paragraph():
@@ -199,6 +278,7 @@ def _brief_vars(**overrides):
     base = dict(
         kindle_message="",
         countdown=None,
+        event_countdowns=[],
         summary=[],
         stories=[],
         fife_notes=[],
@@ -223,9 +303,10 @@ def test_kindle_message_strip_in_template():
     env = Environment()
     blank = env.from_string(tmpl).render(**_brief_vars())
     assert "Pick up milk" not in blank
-    assert ">Note<" not in blank
+    assert ">XXXX<" not in blank and ">Note<" not in blank
     shown = env.from_string(tmpl).render(**_brief_vars(kindle_message="Pick up milk <please>"))
-    assert shown.index("Note") < shown.index("Pick up milk")
+    assert shown.index("XXXX") < shown.index("Pick up milk")
+    assert ">Note<" not in shown
     assert "Pick up milk &lt;please&gt;" in shown
     assert "Pick up milk <please>" not in shown
 
@@ -574,6 +655,7 @@ def test_weather_and_greeting_always_fit():
     data = _brief_vars(
         kindle_message="Pick up milk on the way home, and the bins go out tonight. Hope you enjoy your Baynes.",
         countdown="24 days to Christmas Day",
+        event_countdowns=["13 days to Maeve's birthday", "133 days to Spog's due date"],
         date_short="Tue 1 Dec",
         stories=stories,
         fife_notes=[
@@ -588,10 +670,13 @@ def test_weather_and_greeting_always_fit():
     html = screen_html(ctx, plugin, data)
     assert "Light rain" in html and "Jumper and a waterproof" in html
     assert "hope you have a great day" in html
+    weather_html = html[html.index("paper-weather"):html.index("Light rain") + 20]
+    assert "flex:none" in weather_html
+    assert "<svg" in weather_html
     # Notes sit in the data-fit region so they can be dropped; weather is reserved.
     fit_at = html.index('data-fit')
     assert html.index("Also worth knowing") > fit_at
-    assert 'flex:none' in html[html.index("Light rain") - 400:html.index("Light rain")]
+    assert 'flex:none' in html[html.index("paper-weather"):html.index("Light rain")]
 
     w, h = 600, 800
     work = Path(__file__).resolve().parents[1] / "build" / "test-weather.html"
