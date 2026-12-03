@@ -1,0 +1,22 @@
+{
+ "available": true,
+ "date_long": "Thursday, 03 December 2026",
+ "closures": {
+  "available": false,
+  "status": "fetch_failed",
+  "items": [],
+  "url": "https://www.fife.gov.uk/closures"
+ },
+ "local_stories": [
+  {
+   "source": "Fife Council",
+   "title": "Statement after threatening messages sent to a number of schools in Scotland",
+   "link": "https://www.fife.gov.uk/news/2026/statement-after-threatening-messages-sent-to-a-number-of-schools-in-scotland",
+   "summary": "",
+   "scope": "fife"
+  }
+ ],
+ "local_count": 0,
+ "empty_reason": "",
+ "closures_url": "https://www.fife.gov.uk/closures"
+}

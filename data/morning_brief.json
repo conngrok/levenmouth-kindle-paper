@@ -1,0 +1,129 @@
+{
+ "available": true,
+ "date": "2026-12-03",
+ "date_long": "Thursday, 03 December 2026",
+ "generated_at": "08:54",
+ "generated_epoch": 1796288095,
+ "pub_date": "Thu, 03 Dec 2026 08:54:55 +0000",
+ "ai": false,
+ "model": null,
+ "markets": [],
+ "countdown": "22 days to Christmas Day",
+ "date_short": "Thu 3 Dec",
+ "wear": "Big coat, hat and gloves",
+ "event_countdowns": [
+  "11 days to Maeve's birthday",
+  "131 days to Spog's due date"
+ ],
+ "event_countdown_items": [
+  {
+   "title": "Maeve's birthday",
+   "date": "2026-12-14",
+   "days": 11,
+   "repeat": "yearly",
+   "label": "11 days to Maeve's birthday"
+  },
+  {
+   "title": "Spog's due date",
+   "date": "2027-04-13",
+   "days": 131,
+   "repeat": "",
+   "label": "131 days to Spog's due date"
+  }
+ ],
+ "headline": "Today in Fife",
+ "summary": [],
+ "stories": [
+  {
+   "source": "BBC Scotland",
+   "title": "Scotland's health boards to be cut from 14 to two by 2028",
+   "link": "https://www.bbc.co.uk/news/articles/cvrlg9p8xk99o?at_medium=RSS&at_campaign=rss",
+   "summary": "The government has announced its timetable for the sweeping reforms to the country's health service.",
+   "age_h": 16.6,
+   "image": "https://ichef.bbci.co.uk/ace/standard/800/cpsprodpb/9d2b/live/a4a026b0-ee66-11f1-99a1-253766e7ad8b.jpg",
+   "scope": "fife",
+   "id": "s1",
+   "when": "Wed 2 Dec",
+   "detail": "Ministers revealed the plans earlier this year as part of sweeping public sector reforms designed to save money and improve efficiency.",
+   "detail_from": "article",
+   "why": "The government has announced its timetable for the sweeping reforms to the country's health service.",
+   "photo": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAHgAAABQCAAAAAD38O5VAAAL4klEQVR42p1aLXjc2JI9SUwuPA8K1sJedh/0svtgoAJnmQIzrA33MTecYW64YRFcs4iapWizKSo2h142CyT1n9tuZ+R8diy3bt36O3Wqrt79CQCgIBLXLs0/Of2HgM4e0ukyAtwuLnxztM58Bex1uYIIcJF9clEBcL8CBeKiQjfzSjjIVtir6ur0Jp9pTMhFkgCIFwx5s9iKR8++ri6Ag1/OVt14Z5QABUkj8JLgd38Q4LQc90vzitzpw88+NWzQFSiAAAkCxmdRcGzqMze9ycyLzkfb/OS5ZHiAkIhMKuyliH33B88lDijX5BIiuPw+P/dPtcx0ggxIDBZSLwXquz/noNYh+rYtr8jt2UrgSTp99mw5DIAkmFRcYM6vmZonkXoHXrOzcbE04TQA+BQtWtCDZhFSkWeF+heyCR/WQE2oqAlpWZXpdbmNNSMnrxBPVTuOd48WUmoMMdbUZI3AKImJSJcFMyWcCKZdkQsqTWoYEpoaY/o6do08Qk1OXtMOt7EbG9Qk8LKXP9wDAFJNe5P4vz8eia0XYINps6oJ0NgopWaVG0QqqxRA7G4/jp6UspRWK6t6SfD/TD9T2quZ0KRzdc/gShXA7usg/m79HGOJDSH41/oLPe1sN9bUuNsLgt/99fyeq7wKk3M4EkEOecgZwNYMhCRqUAH6LlR8ELRu3yr4vEjogmDPnNJk8U/vpEEIj5DldbBHJsK9PLxq6mNtzuI/pYo0X4vHf8+s9XGX+HsaUwJQnwL+ODw9+lgBqSRHbdgYhtEuxfUFwbG9Pbuzl7dsoFpTWcGadnpqGgBPvq41Nc1tCmDV4Fa/W0UadzvAo5rvzmrezSvAfHKDx380g8ACYI15QfWBbIZizhw5cnbK6W6+9uwDvH+4aurmwkbSsc7wZp8G047S0zah5FRrYkoWsi8lBaqS0m7VEk0Mv6QrGudncnluhAEZchX0JQoAWFEUkyTQLILhZm1sCJgGN6dOC9UlH+MMuZiQzsIjkagp2RjwVZpArJqhqWgqV8OYVmm3e8zlydJtHllB/dZc8XG/vlqekefotw55rstss0GAAzAgMonPRkcUc1LrfC2q09MBuaB0jXkuH7BMVanSKOwapIaCtQg9UTv87+1VBpLztjvYWS+rfY5lIgcrHjQEQZhFtGUbhvXwrCpfQK4BZnjOsK5z7qk2DzJTMEgw7u6LQEBSvqpxuZzQuiZcHgUDREB9JgBZ8UI9oxoA8P7CCvFM7lsUFtj6FgImag3JbF008eVn3OuC4CGe6avrgkPMEdmCgiZqToIZocAFtnlBsJufMLsXm4GzBNPglgUAHiLEyatmxgtN0QUfm84K4RvEAqCLRExGztQEgBLFS+FxIY9XNR8YD5AA1QTUKxnNJNRRQN1BKY1TStbKx/8a66hz7LvEQM7DSkffXw/rIUtQEBndkgv+r3WWSSp2VbBOTDw3KXpLaEcPaG2frbXlsX90GcUAOfMVwdp3tpO4pT16k2iEERusBcEA3HmrTjDxlFPdPEcHLd+X9nsvVW9BTgOGQzepyOr8bj39LQ758f41/qGznnnqfK/rLKKf9xuBjE8tBR+GkMepxroy81gauzdBCYIDlGdGZMgbZnCATXuadf6QntL4WJvkjxlBJbGCZ5wSQEVaZF7LqxjTr9F9ndoRfv1o/31rq8FXNQH82syN2QezR43Z8DiU9I9m5xW/36ats8c4Ih3KMZFSnXb0mp0TqrP3Who0QSA9/vL0dfVL9E0j1MS0qRNjeZ/b0mYAyNR6CzeIkA2D4854NN3xAKVA6GXvxAYI+BZgCZgAdBhADtMvUi5DLwD48H9pxVVFyquUSl593BmZKkpaGbICO0sVQIr//Jo5yLVJ9deStmOKsSIN4U85UBOUgLgldvUza9el4d8Tq/RNXatfUQ2AyhSoKwA3++6IAjJQUKQCtEAHIpZ0GkD98770VkCKWdHLOjolbWEte6rLQKBHGTLCvW8BMAQOoCgZIJo81sCN7xHDfa5E0xcIwI6GeHmIgdk64UEwokBEC4priIINQ4EU0VLk4N22EKCQ5VzKvGiOfg3clEPihCRpSZpJ+LwNmrLYbrclF2Mchk8GUATBDiFA6g2CeV/YaYKfHMoT/GjipiHuyyKBUk4yWFNBnzYD+STFw3OW9pDGPbZRboB6Wp/BjSyX8AxkcFaY+zFV5IudBBZ9j6//mEBbAvz7xD4nHJsHgTIpQ+Ftb8CwvV8rgDBkIIxcPkZQ8JcFn1/bA3BLnx8uzXLucgZ6g7c9/KGbBrkiKZDwBQFpjjjHaumgwjk0ECRyFsTt54tJ3AGbsIHdw7eHTjAKCMgCtNhPAAWD4hyr51FbkDolPZ39a5oEWFC2zd3znXXAoLZ0tgSNhcAQRVNQZjE7hXC7ESBjWFBYJp46qo2Apmb42ycUMDJkwucLggtg9wAUsGUaJcClbC5M6TfRZ2kytWIJ9D3j0FFrKkBS+4ODUJQpI+6W2Dqab2JKAZ0GqYtUAJm+pzMMvccGlBBAL02JN9GmOFsi8p+t971HZhCb7eQWTXkXEDXfOeWlETIqhBxHRHbQe3YEjUbmpc+Qw+csHVx+gNRv9wi5A0L+vD0dq9OJA/rsqQMiQDpoB7ZIyvF+sKlaaMiaS4hldgBJouTDfIyK9Z/3QLgEtz7oQZkL7oATocmSXHBC0/CKEmGLMwDQofc8eNL3m3f1U4+ucJs8Y3IRWP9lgIBcvhV8+uddRGvMBsWkEgkKg0eERMCHua9aMH82SXx4UGZKKXGl3FQkpIqmwWrfvqCmpHnYWYX05XEEcqnWoPmKATshmuaproQGtdY61pSURo1jROwSZFHTysaJvozG4GrIN8PRzH1P6I7bJh3yChDF7jOsgxNq15s8SEXZnJMrtbhysvTEaMU9uyRFCuY3prMOSZROpjw8GWpS7QYdQkNH3JfNAA7mIoYSPITaYavTVo4OeSjQdPOskTuHYZ2cHQnANw7CIANz/u7brQFBbjZrUyzNjo4GcyKMCpo0YQpkcSNdbQfPBwOGPOQ8ROQfRH5w2JT4m5x58RGzTJctHYoA8kMHoO6vdL1O1VprI612aBPS3ajINWo8AUyKIQNAZV0mNwo0JTc1chobCknNwCaadz9msk78xEX11J0VgqINIdFhIv27+VQJZzgVHMUGHwAgd6Qif+pse//u21wl90d9z03PCzTBnb4FDOQ0eRAAqnwHwue2dvoXMQBojfIB6ArwaW13f94IgIrneGPffxhrFfUIgIxDMLRBmsl9Ai4BwoB1AQC1MWy32/sMKePdDwAyt7C39KBH4zQH756dGDxgPsrsh8ngQqg1CcQAI7D1tjdbl3d/AAiGyfBzVy/S+wMKlB7IhYRNJ9VDPzVogWwLOfMW5hugfMeHLwB0Wyn+nFwiUs0fs0brmmoZ/O3r/W2oogoVCfYxjzsJVaakCubVr2OBVuXWv+R49wMgzBk/pbFA9AInOodtmOsHoHCRIPMEOXKPQZZpkOAD1iZqG39B7/4ATIj96O1tuSWA2nKqOjJtTf7dJGIQCBr38OzDhhkBCPTchfXDjyzc2PnhC98a3MzDNDpE0BQIEyULiQpyEZ3zevsZAGmUBxBdFvDhS62pqiIxvWE4vT/4q7Wm1a7WBFSgpsRYWVPHiQ1UQKOkippUU1653WZTaurIuvoNdTpNTbVWgAk1vdXD02Rg9YRaKwCMuI30RXWaFSlVoUKjNKLWSGza3DCJVvv6kHQ0UhR/FjYBsdvs8S7MYAiDIMVSWANBzW0TM4ViPuHpzc9MpJ9Jtm67H4ZFOzMqCRaaxpqcSTA1lbWZekNHvRP/hmTkbstlDGWQGAtux+ls/DDrn1nXzcmrDfpJa4u57aeTVS/mMdNLuTQN05ZGKE7fQph9rL9n6Omhgp5EKD9AIYoEjcP8EowIzUWENAD7o4mbk7eG/o7ORT3ErkXIYjofl7UelPt0qsKFUfHo0O7m+FWlS73pdcktPLf7+caynRiCJWJGEc407PDu083zl2p+OqnaduaO++NDSoFCWcinMjn5fm4ZBeD/AfIwP1Z+t5XkAAAAAElFTkSuQmCC"
+  },
+  {
+   "source": "BBC World",
+   "title": "Confusion as hundreds feared dead in boat incident off Mauritania",
+   "link": "https://www.bbc.co.uk/news/videos/cqy80jm9497go?at_medium=RSS&at_campaign=rss",
+   "summary": "The boat left the small fishing town of Bargny in Senegal carrying around 300 people, according to reports.",
+   "age_h": 12.2,
+   "image": "https://ichef.bbci.co.uk/ace/standard/800/cpsprodpb/f135/live/4fc906d0-ee8d-11f1-99a1-253766e7ad8b.jpg",
+   "scope": "world",
+   "id": "s2",
+   "when": "Wed 2 Dec",
+   "detail": "The boat left the small fishing town of Bargny, Senegal, nearly two weeks ago carrying more than 300 people who were trying to reach Europe.",
+   "detail_from": "article",
+   "why": "The boat left the small fishing town of Bargny in Senegal carrying around 300 people, according to reports.",
+   "photo": "data:image/png;base64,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"
+  },
+  {
+   "source": "Fife Today",
+   "title": "Fife planning: Proposals for a new shop, wind turbine, commercial gym and change of use from care home to hotel",
+   "link": "https://www.fifetoday.co.uk/news/politics/council/fife-planning-proposals-for-a-new-shop-wind-turbine-commercial-gym-and-change-of-use-from-care-home-to-hotel-9412112",
+   "summary": "Plans for a new shop, a new gym, a wind turbine, overhead rail lines and change of use from a care home to a hotel are included in this week’s planning applications to Fife Council.",
+   "age_h": 10.3,
+   "image": "https://www.fifetoday.co.uk/webimg/b25lY21zOmZlMDE3NDU5LTA5Y2MtNGM3Ny04NmMyLWU5ZDRiNTc0NTUzOTphMmEwMTJkOS1jMDlhLTQwMTItYjZmYy01M2VhMGIyODE0ZDc=.jpg?width=1200&auto=webp&crop=3%3A2",
+   "scope": "fife",
+   "id": "s3",
+   "when": "Wed 2 Dec",
+   "detail": "New retail unit in North East Fife Plans to build a shop in the grounds of a Leuchars hotel took a step forward this week.",
+   "detail_from": "article",
+   "why": "Plans for a new shop, a new gym, a wind turbine, overhead rail lines and change of use from a care home to a hotel are included in this week’s planning applications to Fife Council."
+  },
+  {
+   "source": "BBC Edinburgh East & Fife",
+   "title": "Nearly 200 rescued from flooded retail park as rain disruption continues",
+   "link": "https://www.bbc.co.uk/news/articles/cmgreqerdz75o?at_medium=RSS&at_campaign=rss",
+   "summary": "Roads and rail remain disrupted across parts of Scotland after a day of torrential rain and flooding.",
+   "age_h": 46.0,
+   "image": "https://ichef.bbci.co.uk/ace/standard/800/cpsprodpb/6fbd/live/4f1ddff0-ed5f-11f1-a094-5fdc692f3e33.png",
+   "scope": "fife",
+   "id": "s4",
+   "when": "Sun 29 Nov",
+   "detail": "Nearly 200 people had to be rescued at a retail park in East Ayrshire after a day of heavy rain brought flooding and travel disruption across much of Scotland.",
+   "detail_from": "article",
+   "why": "Roads and rail remain disrupted across parts of Scotland after a day of torrential rain and flooding."
+  }
+ ],
+ "fife_notes": [],
+ "weather_note": "Overcast, 0–5°C, rain 0%. Big coat, hat and gloves.",
+ "focus": "",
+ "kindle_message": "(〃￣︶￣)人(￣︶￣〃)",
+ "kindle_message_updated": "2026-12-03T08:30:34.502Z",
+ "weather": {
+  "now": {
+   "temp": 2,
+   "feels": -1,
+   "humidity": 100,
+   "wind": 9,
+   "label": "Overcast",
+   "icon_svg": "<svg width=\"70\" height=\"70\" viewBox=\"0 0 100 100\" xmlns=\"http://www.w3.org/2000/svg\"><path d=\"M22 70h40a16 16 0 0 0 0-32 22 22 0 0 0-42 6 13 13 0 0 0 2 26z\" stroke=\"#000\" stroke-width=\"5\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>"
+  },
+  "today": {
+   "name": "Today",
+   "high": 5,
+   "low": 0,
+   "rain": 0,
+   "label": "Fog",
+   "icon_svg": "<svg width=\"52\" height=\"52\" viewBox=\"0 0 100 100\" xmlns=\"http://www.w3.org/2000/svg\"><path d=\"M22 58h40a16 16 0 0 0 0-30 22 22 0 0 0-42 6 13 13 0 0 0 2 26z\" stroke=\"#000\" stroke-width=\"5\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><line x1=\"18\" y1=\"78\" x2=\"82\" y2=\"78\" stroke=\"#000\" stroke-width=\"5\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><line x1=\"26\" y1=\"90\" x2=\"74\" y2=\"90\" stroke=\"#000\" stroke-width=\"5\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>"
+  },
+  "aqi": {
+   "value": 30,
+   "label": "Good",
+   "advice": "Air is fine for everyone.",
+   "pct": 10,
+   "pm25": 6,
+   "pm10": 14
+  },
+  "paper_icon": "snow",
+  "paper_icon_svg": "<svg width=\"54\" height=\"54\" viewBox=\"0 0 100 100\" xmlns=\"http://www.w3.org/2000/svg\"><line x1=\"50.0\" y1=\"18.0\" x2=\"50.0\" y2=\"82.0\" stroke=\"#000\" stroke-width=\"5\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><line x1=\"22.3\" y1=\"34.0\" x2=\"77.7\" y2=\"66.0\" stroke=\"#000\" stroke-width=\"5\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><line x1=\"22.3\" y1=\"66.0\" x2=\"77.7\" y2=\"34.0\" stroke=\"#000\" stroke-width=\"5\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><polyline points=\"45.1,65.1 50.0,70.0 54.9,65.1\" stroke=\"#000\" stroke-width=\"5\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><polyline points=\"45.1,34.9 50.0,30.0 54.9,34.9\" stroke=\"#000\" stroke-width=\"5\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><polyline points=\"60.6,61.8 67.3,60.0 65.5,53.3\" stroke=\"#000\" stroke-width=\"5\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><polyline points=\"39.4,38.2 32.7,40.0 34.5,46.7\" stroke=\"#000\" stroke-width=\"5\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><polyline points=\"60.6,38.2 67.3,40.0 65.5,46.7\" stroke=\"#000\" stroke-width=\"5\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><polyline points=\"39.4,61.8 32.7,60.0 34.5,53.3\" stroke=\"#000\" stroke-width=\"5\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>"
+ }
+}

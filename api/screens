@@ -1,0 +1,54 @@
+{
+ "updated": "Thu 03 Dec, 08:54",
+ "updated_epoch": 1796288095,
+ "on_air": "morning_brief",
+ "screens": [
+  {
+   "name": "weather_aqi",
+   "title": "Weather",
+   "image_url": "https://conngrok.github.io/levenmouth-kindle-paper/screens/weather_aqi.png?v=202612030854",
+   "tile": {
+    "heading": "Leven / Methil",
+    "value": "2°",
+    "suffix": "Overcast",
+    "sub": "↑5° ↓0° · rain 0%",
+    "context": "AQI 30 · Good"
+   },
+   "live": [
+    {
+     "kind": "clock",
+     "format": "24h",
+     "x": 396,
+     "y": 18,
+     "w": 192,
+     "h": 46,
+     "baseline": 52,
+     "size": 40,
+     "weight": 700,
+     "align": "right",
+     "sw": 600,
+     "sh": 800
+    }
+   ]
+  },
+  {
+   "name": "schools_nurseries",
+   "title": "Schools & Nurseries",
+   "image_url": "https://conngrok.github.io/levenmouth-kindle-paper/screens/schools_nurseries.png?v=202612030854",
+   "tile": {
+    "heading": "Schools & nurseries",
+    "text": "Statement after threatening messages sent to a number of schools in Scotland"
+   }
+  },
+  {
+   "name": "morning_brief",
+   "title": "Levenmouth Paper",
+   "image_url": "https://conngrok.github.io/levenmouth-kindle-paper/screens/morning_brief.png?v=202612030854",
+   "tile": {
+    "heading": "Levenmouth paper · Thu 3 Dec",
+    "context": "4 stories",
+    "text": "Scotland's health boards to be cut from 14 to two by 2028"
+   }
+  }
+ ]
+}

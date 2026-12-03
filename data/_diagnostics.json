@@ -1,0 +1,12 @@
+{
+ "built": "2026-12-03 08:54",
+ "mode": "full",
+ "secrets": {
+  "OPENROUTER_API_KEY": false,
+  "CLOUDFLARE_ACCOUNT_ID": false,
+  "CLOUDFLARE_API_TOKEN": false
+ },
+ "openrouter": {
+  "key_present": false
+ }
+}
